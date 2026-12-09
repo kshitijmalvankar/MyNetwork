@@ -120,3 +120,14 @@ test("reads a note for who introduced whom, past jobs and topics, and adds them 
   await suggestions.getByRole("button", { name: /^Add topics?$/ }).click();
   await expect(page.getByRole("list", { name: "Topics" })).toBeVisible();
 });
+
+test("shows similar people at other companies, with what they share", async ({ page }) => {
+  await openContact(page, "Priya Shah");
+  const similar = page.getByRole("list", { name: "People similar to Priya" });
+  // Northwind is the only robotics company here, so the closest are in related fields.
+  await expect(similar.getByText(/Related fields: Robotics and (AI & data|Software)/).first()).toBeVisible();
+  // Colleagues at Northwind are listed under Connections, not repeated here.
+  await expect(similar.getByText("Mei Lin")).toHaveCount(0);
+  await page.getByRole("link", { name: "See them on the graph" }).click();
+  await expect(page.getByRole("heading", { name: "Similar people" })).toBeVisible();
+});

@@ -174,3 +174,18 @@ Run with `pnpm eval notes`. One call per note now finds follow-ups, who knows wh
 - **Topics reuse a list of the network's existing topics**, so the same thing gets the same name and topics can link people.
 - **Names are matched to contacts in code, not by the AI.** A first name shared by two contacts is left out rather than guessed.
 - **Cost.** Every typed note is now read, about $0.0002 each; voice notes add one call on the transcript. Notes have no monthly allowance, so the per-account daily cap is what bounds this.
+
+# Similar people check (2026-12-09)
+
+Similar people are no longer found with embeddings. They're worked out in the app from what two people share: the same industry, a related one (same sector), the same topics, or one used to work in the other's industry. Rarer things in common count for more, and each match lists its reasons. It needs no AI call, so it costs nothing and is never out of date. The check is part of `pnpm test` (`lib/similarity.test.ts`) and runs on the generated 500-person network, which knows each person's world.
+
+| Topics confirmed | Top 5 in the person's own world | Top 3 share a topic | Matches with more than one reason | Time for all 524 people |
+|---|---|---|---|---|
+| None yet | 100% | 34% (chance) | 0% | 28 ms |
+| All | 99.2% | 100% | 96% | 32 ms |
+
+## Findings
+- **Before topics are confirmed, the industry decides,** so every match is in the right world but the order within it is only by who you were in touch with most recently. Confirmed topics are what make the order mean something.
+- **Investors and advisers first match others who back the same topics,** because they share both the industry and the topic. People working on those topics come next, within their top 10.
+- **People already shown elsewhere are left out:** colleagues at the same company, people who worked together, and people the user said know each other.
+- **The background embeddings are gone.** That's one embedding call fewer each time a person changes, and the nightly similarity job is no longer needed.
