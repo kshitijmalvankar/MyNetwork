@@ -21,7 +21,7 @@ export default async function GraphPage({ searchParams }: PageProps<"/graph">) {
   const supabase = await createClient();
   const params = await searchParams;
   const [data, backlog] = await Promise.all([getGraphData(supabase, user.id), indexBacklog(supabase)]);
-  // People added or changed recently get their "similar background" matches in the background.
+  // People added or changed recently get indexed for Ask in the background.
   if (backlog > 0) after(() => indexStale({ userId: user.id, limit: 200 }));
 
   const focus = typeof params.focus === "string" && z.uuid().safeParse(params.focus).success ? params.focus : undefined;
@@ -34,11 +34,11 @@ export default async function GraphPage({ searchParams }: PageProps<"/graph">) {
         description={
           data.truncated
             ? `Showing your ${MAX_GRAPH_PEOPLE.toLocaleString()} most recently added people.`
-            : "How the people you've met connect: by company, by event, and by similar background."
+            : "How the people you've met connect: by company, by event, by who knows whom, and by similar work."
         }
       />
       {data.people.length === 0 ? (
-        <EmptyState icon={WaypointsIcon} title="Your network map appears here" description="People link up by company, event and similar roles as you add them.">
+        <EmptyState icon={WaypointsIcon} title="Your network map appears here" description="People link up by company, event and similar work as you add them.">
           <Button asChild>
             <Link href="/scan">
               <ScanLineIcon data-icon="inline-start" />

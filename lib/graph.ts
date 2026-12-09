@@ -5,6 +5,7 @@ import { openJson } from "@/lib/crypto/envelope";
 import { getUserDataKey } from "@/lib/crypto/user-key";
 import { fromBytea } from "@/lib/supabase/bytea";
 import type { Database } from "@/lib/supabase/database.types";
+import { allPages as all } from "@/lib/supabase/pages";
 
 type Supabase = SupabaseClient<Database>;
 
@@ -30,30 +31,15 @@ export type GraphData = {
   events: { id: string; name: string; date: string | null; location: string | null }[];
   /** [personId, eventId] */
   metAt: [string, string][];
-  /** [personId, similarPersonId, score] */
-  similar: [string, string, number][];
   /** Who knows whom, as the user stated it. */
   links: StatedLink[];
   truncated: boolean;
 };
 
 export const MAX_GRAPH_PEOPLE = 3000;
-const PAGE = 1000;
-
-/** Supabase returns at most 1,000 rows per request; this pages through up to `cap`. */
-async function all<T>(fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>, cap: number) {
-  const rows: T[] = [];
-  for (let from = 0; from < cap; from += PAGE) {
-    const { data, error } = await fetchPage(from, Math.min(from + PAGE, cap) - 1);
-    if (error) throw new Error(error.message);
-    rows.push(...(data ?? []));
-    if (!data || data.length < PAGE) break;
-  }
-  return rows;
-}
 
 export async function getGraphData(supabase: Supabase, userId: string): Promise<GraphData> {
-  const [contacts, companies, events, interactions, similarity, stated] = await Promise.all([
+  const [contacts, companies, events, interactions, stated] = await Promise.all([
     all(
       (from, to) =>
         supabase
@@ -69,7 +55,6 @@ export async function getGraphData(supabase: Supabase, userId: string): Promise<
       (from, to) => supabase.from("interactions").select("contact_id, event_id").not("event_id", "is", null).range(from, to),
       20000,
     ),
-    all((from, to) => supabase.from("contact_similarity").select("contact_id, similar_id, score").range(from, to), 20000),
     all((from, to) => supabase.from("contact_links").select("id, contact_id, other_id, kind, source").range(from, to), 20000),
   ]);
 
@@ -98,7 +83,6 @@ export async function getGraphData(supabase: Supabase, userId: string): Promise<
     companies: companies.map((c) => ({ id: c.id, name: c.name, industry: c.industry })),
     events: events.map((e) => ({ id: e.id, name: e.name, date: e.starts_on, location: e.location })),
     metAt: [...metAt.values()],
-    similar: similarity.filter((s) => ids.has(s.contact_id) && ids.has(s.similar_id)).map((s) => [s.contact_id, s.similar_id, Math.round(s.score * 1000) / 1000]),
     links: stated
       .filter((l) => ids.has(l.contact_id) && ids.has(l.other_id))
       .map((l) => ({ id: l.id, contactId: l.contact_id, otherId: l.other_id, kind: l.kind as StatedLink["kind"], source: l.source as StatedLink["source"] })),

@@ -35,13 +35,6 @@ const data: GraphData = {
     ["a", "expo"],
     ["c", "expo"],
   ],
-  similar: [
-    ["a", "c", 0.8],
-    ["c", "a", 0.8],
-    ["a", "d", 0.7],
-    ["a", "b", 0.65],
-    ["d", "b", 0.5],
-  ],
   links: [{ id: "l1", contactId: "b", otherId: "d", kind: "knows", source: "user" }],
   truncated: false,
 };
@@ -57,11 +50,12 @@ describe("buildGraph", () => {
     expect(g.links.filter((l) => l.kind === "met")).toHaveLength(2);
   });
 
-  it("draws each person's strongest similar links once, above the threshold", () => {
+  it("draws each person's closest similar links once", () => {
     const g = buildGraph(data, { ...none, similar: true });
     const similar = g.links.filter((l) => l.kind === "similar").map((l) => `${l.source}-${l.target}`);
-    // a keeps its two best (c, d); the reverse c→a is a duplicate; d→b is below the threshold.
-    expect(similar).toEqual(["a-c", "a-d"]);
+    // c and a are both in Robotics, and d used to work at Acme, a robotics company. b's
+    // industry is unknown, and colleagues at the same company are linked already.
+    expect(similar).toEqual(["a-c", "a-d", "c-d"]);
     expect(g.nodes.every((n) => n.kind === "person")).toBe(true);
   });
 });
@@ -116,13 +110,11 @@ describe("filters and neighbours", () => {
 
   it("explains what similar people have in common", () => {
     const matches = similarTo(data, "a");
-    expect(matches.map((m) => m.person.id)).toEqual(["c", "d", "b"]);
-    expect(matches[0].shared).toEqual(["Engineering", "Robotics"]);
+    expect(matches.map((m) => m.person.id)).toEqual(["c", "d"]);
+    expect(matches[0].reasons).toEqual(["Both in Robotics"]);
   });
 
-  it("names a shared label once, even when it's both the role and the industry", () => {
-    const both = { roleFamily: "Healthcare", industry: "Healthcare" };
-    const twins: GraphData = { ...data, people: [person("x", both), person("y", both)], similar: [["x", "y", 0.9]] };
-    expect(similarTo(twins, "x")[0].shared).toEqual(["Healthcare"]);
+  it("leaves out people shown elsewhere", () => {
+    expect(similarTo(data, "a", { exclude: ["c"] }).map((m) => m.person.id)).toEqual(["d"]);
   });
 });

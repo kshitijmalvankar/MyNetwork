@@ -2,6 +2,7 @@
 // view can rebuild instantly when toggles or filters change.
 import { employerResolver } from "@/lib/connections";
 import type { GraphData } from "@/lib/graph";
+import { sameWorld } from "@/lib/similarity";
 
 export type Person = GraphData["people"][number];
 export type NodeKind = "person" | "company" | "event" | "place" | "topic";
@@ -18,9 +19,16 @@ export type GraphOptions = { companies: boolean; events: boolean; places: boolea
 export const placeId = (p: Pick<Person, "city" | "country">) => `place:${p.city}|${p.country ?? ""}`;
 export type GraphFilters = { roleFamily?: string; seniority?: string; industry?: string; country?: string; query?: string };
 
-/** Similar-background links drawn on the map: each person's closest few, above this score. */
-export const SIMILAR_MIN = 0.62;
+/** Similar links drawn on the map: each person's closest few. */
 export const SIMILAR_PER_PERSON = 2;
+
+const worlds = new WeakMap<GraphData, ReturnType<typeof sameWorld>>();
+/** Who's in the same world as whom, worked out once per load of the network. */
+export function worldOf(data: GraphData) {
+  let world = worlds.get(data);
+  if (!world) worlds.set(data, (world = sameWorld(data.people, data.companies)));
+  return world;
+}
 
 export function buildGraph(data: GraphData, options: GraphOptions): { nodes: GraphNode[]; links: GraphLink[] } {
   const nodes: GraphNode[] = data.people.map((p) => ({ id: p.id, kind: "person", label: p.name, size: 1 }));
@@ -84,15 +92,15 @@ export function buildGraph(data: GraphData, options: GraphOptions): { nodes: Gra
   }
 
   if (options.similar) {
+    const world = worldOf(data);
     const seen = new Set<string>();
-    const perPerson = new Map<string, number>();
-    for (const [a, b, score] of [...data.similar].sort((x, y) => y[2] - x[2])) {
-      if (score < SIMILAR_MIN || (perPerson.get(a) ?? 0) >= SIMILAR_PER_PERSON) continue;
-      const key = a < b ? `${a}:${b}` : `${b}:${a}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      perPerson.set(a, (perPerson.get(a) ?? 0) + 1);
-      links.push({ source: a, target: b, kind: "similar", score });
+    for (const p of data.people) {
+      for (const m of world.matchesFor(p.id, { limit: SIMILAR_PER_PERSON })) {
+        const key = p.id < m.id ? `${p.id}:${m.id}` : `${m.id}:${p.id}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        links.push({ source: p.id, target: m.id, kind: "similar", score: m.score });
+      }
     }
   }
 
@@ -132,33 +140,13 @@ export function neighbours(links: GraphLink[]): Map<string, Set<string>> {
   return map;
 }
 
-/** Closest matches for one person, best first, with what they have in common. */
-export function similarTo(data: GraphData, personId: string, limit = 5) {
+/** Closest matches for one person, best first, with what they have in common. People in `exclude` are already shown elsewhere. */
+export function similarTo(data: GraphData, personId: string, { limit = 5, exclude }: { limit?: number; exclude?: Iterable<string> } = {}) {
   const byId = new Map(data.people.map((p) => [p.id, p]));
-  const me = byId.get(personId);
-  if (!me) return [];
-  const scores = new Map<string, number>();
-  for (const [a, b, score] of data.similar) {
-    const other = a === personId ? b : b === personId ? a : null;
-    if (other && score > (scores.get(other) ?? 0)) scores.set(other, score);
-  }
-  return [...scores]
-    .sort((x, y) => y[1] - x[1])
-    .slice(0, limit)
-    .flatMap(([id, score]) => {
-      const p = byId.get(id);
-      if (!p) return [];
-      // A role and an industry can share a name ("Healthcare"), so each label appears once.
-      const shared = [
-        ...new Set(
-          [
-            p.roleFamily && p.roleFamily === me.roleFamily && p.roleFamily,
-            p.industry && p.industry === me.industry && p.industry,
-            p.seniority && p.seniority === me.seniority && p.seniority,
-            p.city && p.city === me.city && p.city,
-          ].filter((s): s is string => Boolean(s)),
-        ),
-      ];
-      return [{ person: p, score, shared }];
+  return worldOf(data)
+    .matchesFor(personId, { limit, exclude })
+    .flatMap((m) => {
+      const person = byId.get(m.id);
+      return person ? [{ person, score: m.score, reasons: m.reasons }] : [];
     });
 }

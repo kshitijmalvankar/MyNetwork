@@ -76,7 +76,7 @@ function Legend() {
       </span>
       <span className="flex items-center gap-1.5">
         <span className="inline-block w-4 border-t border-dashed border-muted-foreground" />
-        Similar background
+        Similar
       </span>
     </div>
   );
@@ -133,9 +133,10 @@ function Details({
     const company = data.companies.find((c) => c.id === p.companyId);
     const colleagues = company ? data.people.filter((x) => x.companyId === company.id && x.id !== p.id) : [];
     const events = data.metAt.filter(([pid]) => pid === p.id).map(([, e]) => data.events.find((x) => x.id === e)!).filter(Boolean);
-    const similar = similarTo(data, p.id);
     const known = data.links.filter((l) => l.contactId === p.id || l.otherId === p.id).map((l) => statedFrom(l, p.id));
     const together = worked.filter((w) => w.a === p.id || w.b === p.id);
+    // People already listed above aren't repeated as similar.
+    const similar = similarTo(data, p.id, { exclude: [...known.map((k) => k.otherId), ...together.map((w) => (w.a === p.id ? w.b : w.a))] });
     return (
       <div className="space-y-5">
         <div className="space-y-2 px-2">
@@ -207,7 +208,7 @@ function Details({
           </Section>
         )}
         {similar.length > 0 && (
-          <Section title="Similar background">
+          <Section title="Similar people">
             <ul>
               {similar.map((s) => (
                 <PersonRow
@@ -215,9 +216,7 @@ function Details({
                   id={s.person.id}
                   data={data}
                   onSelect={onSelect}
-                  detail={
-                    s.shared.length > 0 && <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">Both: {s.shared.join(", ")}</span>
-                  }
+                  detail={<span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{s.reasons.slice(0, 2).join(" · ")}</span>}
                 />
               ))}
             </ul>
@@ -351,7 +350,7 @@ export function GraphExplorer({ data, initialFocus, initialPeople }: { data: Gra
   const wide = useWide();
   const canvas = useRef<ForceCanvasHandle>(null);
   const [view, setView] = useState<"map" | "list">("map");
-  // Similar-background links and places start hidden (they tangle the map); a selected person always shows their similar ones.
+  // Similar links and places start hidden (they tangle the map); a selected person always shows their similar ones.
   const [layers, setLayers] = useState<(keyof GraphOptions)[]>(["companies", "events", "ties"]);
   const [filters, setFilters] = useState<GraphFilters>({});
   const [only, setOnly] = useState<Set<string> | null>(initialPeople?.length ? new Set(initialPeople) : null);
