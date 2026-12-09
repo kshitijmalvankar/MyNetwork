@@ -8,6 +8,7 @@ import { ContactMenu, LogInteractionDialog } from "@/components/contacts/contact
 import { EditContactSheet } from "@/components/contacts/edit-contact-sheet";
 import { PersonAvatar, PersonNameMorph } from "@/components/contacts/person-avatar";
 import { RemindersCard } from "@/components/contacts/reminders-card";
+import { SimilarCard } from "@/components/contacts/similar-card";
 import { Timeline } from "@/components/contacts/timeline";
 import { PageContainer } from "@/components/shell/page-header";
 import { SuggestionList } from "@/components/suggestions/suggestion-list";
@@ -19,6 +20,7 @@ import { quotaStatus } from "@/lib/ai/metering";
 import { getProfile, requireUser } from "@/lib/auth/dal";
 import { untilLabel } from "@/lib/connections";
 import { loadConnections } from "@/lib/contacts/connections";
+import { loadSimilarPeople } from "@/lib/contacts/similar";
 import { todayIn } from "@/lib/dates";
 import { personHue, timeAgo } from "@/lib/format";
 import { getSuggestions } from "@/lib/suggestions";
@@ -50,12 +52,16 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
   if (!person) notFound();
   const { contact, related } = person;
 
-  const [profile, { data: events }, quota, suggestions, connections] = await Promise.all([
+  const [profile, { data: events }, quota, suggestions, [connections, similar]] = await Promise.all([
     getProfile(user.id),
     supabase.from("events").select("id, name, starts_on").order("starts_on", { ascending: false, nullsFirst: false }).limit(100),
     quotaStatus(user.id, "brief"),
     getSuggestions(supabase, user.id, { contactId: id }),
-    loadConnections(supabase, id),
+    // People already listed under Connections aren't repeated as similar.
+    loadConnections(supabase, id).then(async (c) => {
+      const exclude = [...c.stated, ...c.workedTogether].map((x) => x.person.id);
+      return [c, await loadSimilarPeople(supabase, user.id, id, { exclude })] as const;
+    }),
   ]);
   const knownIds = [
     contact.id,
@@ -175,6 +181,8 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
           <RemindersCard contactId={contact.id} reminders={contact.reminders} today={today} />
 
           <ConnectionsCard contactId={contact.id} name={contact.fullName} connections={connections} />
+
+          <SimilarCard contactId={contact.id} name={contact.fullName} people={similar} canMatch={Boolean(contact.industry || contact.topics.length)} />
 
           {contact.images.length > 0 && (
             <Card className="gap-4">
