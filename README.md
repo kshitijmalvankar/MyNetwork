@@ -9,7 +9,7 @@ A private place for everyone you meet at networking events. Scan business cards 
 - **Ask:** a chat that searches your contacts and notes and links to the people in its answers. Chats are saved, encrypted.
 - **Meeting briefs and follow-up drafts** for any contact. Drafts are never sent for you.
 - **Voice notes,** transcribed and summarized, with suggested follow-ups.
-- **Graph:** a map of your network by company, event and similar background.
+- **Graph:** a map of your network by company, event, who knows whom and similar work.
 - **Insights:** charts of who you know and how you're keeping in touch, with a short written summary.
 - **Security:**
   - Contact details, notes, recordings, photos and chats are encrypted with a key per user.

@@ -17,7 +17,7 @@ const features = [
   {
     icon: WaypointsIcon,
     title: "See connections",
-    body: "A living map of everyone you know, grouped by company, event and similar roles.",
+    body: "A living map of everyone you know, grouped by company, event and similar work.",
   },
   {
     icon: LockKeyholeIcon,

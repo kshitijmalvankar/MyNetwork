@@ -6,7 +6,7 @@
 //   pnpm data:tidy <email> --apply    make those changes
 import { groupSameCompanies } from "@/lib/companies";
 import { canonicalIndustry } from "@/lib/industries";
-import { indexStale, refreshSimilarity } from "@/lib/knowledge/indexer";
+import { indexStale } from "@/lib/knowledge/indexer";
 import { adminClient } from "@/lib/supabase/admin";
 
 type Company = { id: string; name: string; domain: string | null; industry: string | null; created_at: string; people: number };
@@ -125,7 +125,6 @@ async function main() {
     if (failed) console.error(`${failed} item(s) failed to index; they'll be retried by the next sweep.`);
     if (indexed === 0) break;
   }
-  await refreshSimilarity({ userId });
   console.log("Done.");
 }
 

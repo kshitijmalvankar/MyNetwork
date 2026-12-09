@@ -205,42 +205,16 @@ isOneToOne: false
       referencedColumns: ["id","user_id"]
     }
                   ]
-                },"contact_similarity": {
-                  Row: {
-                    "contact_id": string,"score": number,"similar_id": string,"user_id": string
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "contact_id": string,"score": number,"similar_id": string,"user_id": string
-                  }
-                  Update: {
-                    "contact_id"?: string,"score"?: number,"similar_id"?: string,"user_id"?: string
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "contact_similarity_contact_id_fkey"
-      columns: ["contact_id","user_id"]
-isOneToOne: false
-      referencedRelation: "contacts"
-      referencedColumns: ["id","user_id"]
-    },{
-      foreignKeyName: "contact_similarity_similar_id_fkey"
-      columns: ["similar_id","user_id"]
-isOneToOne: false
-      referencedRelation: "contacts"
-      referencedColumns: ["id","user_id"]
-    }
-                  ]
                 },"contacts": {
                   Row: {
-                    "address_enc": string | null,"background_embedding": string | null,"background_hash": string | null,"background_model": string | null,"city": string | null,"company_id": string | null,"country": string | null,"created_at": string,"emails_enc": string | null,"full_name": string,"id": string,"index_requested_at": string,"indexed_at": string | null,"industry_override": string | null,"language": string | null,"last_contacted_at": string | null,"name_native": string | null,"needs_index": boolean | null,"past_positions": NonNullable<Json>,"phones_enc": string | null,"raw_extraction_enc": string | null,"role_family": string | null,"seniority": string | null,"source_scan_id": string | null,"title": string | null,"title_native": string | null,"topics_enc": string | null,"updated_at": string,"user_id": string,"website": string | null
+                    "address_enc": string | null,"city": string | null,"company_id": string | null,"country": string | null,"created_at": string,"emails_enc": string | null,"full_name": string,"id": string,"index_requested_at": string,"indexed_at": string | null,"industry_override": string | null,"language": string | null,"last_contacted_at": string | null,"name_native": string | null,"needs_index": boolean | null,"past_positions": NonNullable<Json>,"phones_enc": string | null,"raw_extraction_enc": string | null,"role_family": string | null,"seniority": string | null,"source_scan_id": string | null,"title": string | null,"title_native": string | null,"topics_enc": string | null,"updated_at": string,"user_id": string,"website": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "address_enc"?: string | null,"background_embedding"?: string | null,"background_hash"?: string | null,"background_model"?: string | null,"city"?: string | null,"company_id"?: string | null,"country"?: string | null,"created_at"?: string,"emails_enc"?: string | null,"full_name": string,"id"?: string,"index_requested_at"?: string,"indexed_at"?: string | null,"industry_override"?: string | null,"language"?: string | null,"last_contacted_at"?: string | null,"name_native"?: string | null,"needs_index"?: never,"past_positions"?: NonNullable<Json>,"phones_enc"?: string | null,"raw_extraction_enc"?: string | null,"role_family"?: string | null,"seniority"?: string | null,"source_scan_id"?: string | null,"title"?: string | null,"title_native"?: string | null,"topics_enc"?: string | null,"updated_at"?: string,"user_id"?: string,"website"?: string | null
+                    "address_enc"?: string | null,"city"?: string | null,"company_id"?: string | null,"country"?: string | null,"created_at"?: string,"emails_enc"?: string | null,"full_name": string,"id"?: string,"index_requested_at"?: string,"indexed_at"?: string | null,"industry_override"?: string | null,"language"?: string | null,"last_contacted_at"?: string | null,"name_native"?: string | null,"needs_index"?: never,"past_positions"?: NonNullable<Json>,"phones_enc"?: string | null,"raw_extraction_enc"?: string | null,"role_family"?: string | null,"seniority"?: string | null,"source_scan_id"?: string | null,"title"?: string | null,"title_native"?: string | null,"topics_enc"?: string | null,"updated_at"?: string,"user_id"?: string,"website"?: string | null
                   }
                   Update: {
-                    "address_enc"?: string | null,"background_embedding"?: string | null,"background_hash"?: string | null,"background_model"?: string | null,"city"?: string | null,"company_id"?: string | null,"country"?: string | null,"created_at"?: string,"emails_enc"?: string | null,"full_name"?: string,"id"?: string,"index_requested_at"?: string,"indexed_at"?: string | null,"industry_override"?: string | null,"language"?: string | null,"last_contacted_at"?: string | null,"name_native"?: string | null,"needs_index"?: never,"past_positions"?: NonNullable<Json>,"phones_enc"?: string | null,"raw_extraction_enc"?: string | null,"role_family"?: string | null,"seniority"?: string | null,"source_scan_id"?: string | null,"title"?: string | null,"title_native"?: string | null,"topics_enc"?: string | null,"updated_at"?: string,"user_id"?: string,"website"?: string | null
+                    "address_enc"?: string | null,"city"?: string | null,"company_id"?: string | null,"country"?: string | null,"created_at"?: string,"emails_enc"?: string | null,"full_name"?: string,"id"?: string,"index_requested_at"?: string,"indexed_at"?: string | null,"industry_override"?: string | null,"language"?: string | null,"last_contacted_at"?: string | null,"name_native"?: string | null,"needs_index"?: never,"past_positions"?: NonNullable<Json>,"phones_enc"?: string | null,"raw_extraction_enc"?: string | null,"role_family"?: string | null,"seniority"?: string | null,"source_scan_id"?: string | null,"title"?: string | null,"title_native"?: string | null,"topics_enc"?: string | null,"updated_at"?: string,"user_id"?: string,"website"?: string | null
                   }
                   Relationships: [
                     {
@@ -554,12 +528,6 @@ isOneToOne: false
                            },
 "network_insights":
 { Args: { "p_time_zone"?: string }; Returns: Json
-                           },
-"refresh_contact_similarity":
-{ Args: { "p_contact_id": string,"p_limit"?: number,"p_min"?: number }; Returns: undefined
-                           },
-"refresh_user_similarity":
-{ Args: { "p_limit"?: number,"p_min"?: number,"p_user_id"?: string }; Returns: number
                            },
 "release_quota":
 { Args: { "p_amount"?: number,"p_feature": string,"p_user_id": string }; Returns: undefined

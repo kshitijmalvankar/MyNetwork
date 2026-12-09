@@ -81,14 +81,13 @@ Create a widget in **Managed** mode, with your Vercel address and your domain as
 `vercel.json` already does two things:
 
 - It runs the app in Dublin (`dub1`), next to the Supabase database.
-- It schedules four background jobs. Vercel sends `CRON_SECRET` with each call, and requests without it are rejected.
+- It schedules three background jobs. Vercel sends `CRON_SECRET` with each call, and requests without it are rejected.
 
 | Job | When | What it does |
 |---|---|---|
 | `sweep-scans` | Every 10 minutes | Retries cards whose reading got stuck. |
 | `index-stale` | Every 15 minutes | Updates search for anything that changed. |
 | `suggest-reconnects` | Daily, 06:00 UTC | Suggests people it's been a while since you contacted. |
-| `refresh-similarity` | Daily, 02:30 UTC | Recalculates "similar background" links in the graph. |
 
 ## 8. Legal pages
 
