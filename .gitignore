@@ -65,3 +65,6 @@ evals/results/*
 /playwright-report/
 /blob-report/
 /playwright/.auth/
+
+# local notes
+CLAUDE.md
