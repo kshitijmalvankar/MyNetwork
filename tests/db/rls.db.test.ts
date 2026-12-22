@@ -1,5 +1,6 @@
-// Row-level security checks against the linked database. Each test runs in a
-// transaction that is rolled back, so nothing is left behind.
+// Row-level security checks against the linked database, or the one in
+// SUPABASE_DB_URL. Each test runs in a transaction that is rolled back, so
+// nothing is left behind.
 // Run with: pnpm test:db
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
@@ -7,17 +8,18 @@ import { afterAll, describe, expect, it } from "vitest";
 
 process.loadEnvFile?.(".env.local");
 
-const ref = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname.split(".")[0];
-const sql = postgres({
-  host: process.env.SUPABASE_DB_HOST,
-  port: 5432,
-  user: `postgres.${ref}`,
-  password: process.env.SUPABASE_DB_PASSWORD,
-  database: "postgres",
-  ssl: "require",
-  max: 1,
-  onnotice: () => {},
-});
+const options = { max: 1, onnotice: () => {} };
+const sql = process.env.SUPABASE_DB_URL
+  ? postgres(process.env.SUPABASE_DB_URL, options)
+  : postgres({
+      ...options,
+      host: process.env.SUPABASE_DB_HOST,
+      port: 5432,
+      user: `postgres.${new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname.split(".")[0]}`,
+      password: process.env.SUPABASE_DB_PASSWORD,
+      database: "postgres",
+      ssl: "require",
+    });
 
 afterAll(() => sql.end());
 
