@@ -86,7 +86,7 @@ Only the small wrapped keys change; encrypted contacts, notes and files are not 
 - **Two-step sign-in in the database.** When a user has an authenticator, restrictive policies (`mfa_satisfied()`) also require an `aal2` session. A session that skipped the second step can't read data even through the database API directly.
 - **Server-only tables and functions.** The browser has no access at all to `user_keys`. Users can read their own `audit_log`, `ai_usage`, `entitlements` and `usage_counters` rows, but only the server can write them. Quota and reconnect functions are revoked from client roles.
 - **The service-role client** (`lib/supabase/admin.ts`) is used only for keys, the audit log, metering, scheduled jobs, background card reading and indexing (always filtered by the owner's id), and account deletion.
-- **Tests:** `pnpm test:db` checks that users can't see, change or link to each other's rows and that client roles can't reach server-only tables and functions. It runs against the linked database inside transactions that are rolled back.
+- **Tests:** `pnpm test:db` checks that users can't see, change or link to each other's rows and that client roles can't reach server-only tables and functions. It runs against the linked database inside transactions that are rolled back, and on GitHub against a temporary database for every change.
 
 ## Authentication
 
@@ -138,4 +138,13 @@ AI usage records are kept without the user id, for cost accounting. Database bac
 
 ## Secrets in the repository
 
-The repository is public. `.env*` files other than `.env.example` are ignored. `pnpm secrets:check` (installed as a pre-commit hook by `pnpm hooks:install`) blocks commits that contain anything that looks like a key or token. Test fixtures use made-up people and generated card images only.
+The repository is public. `.env*` files other than `.env.example` are ignored. `pnpm secrets:check` (installed as a pre-commit hook by `pnpm hooks:install`) blocks commits that contain anything that looks like a key or token. CI runs the same check over every file. Test fixtures use made-up people and generated card images only.
+
+## Checks on every change
+
+GitHub Actions tests and scans every push to `main` and every pull request (see the [README](README.md#checks-on-github)).
+
+- **No secrets on GitHub.** The jobs make their own encryption keys and use a temporary Supabase, so a pull request from a stranger has nothing to steal and can't reach real data.
+- **Least access.** Workflows can only read the repository. The code scan can also write its findings to the Security tab.
+- **Pinned actions.** Actions from outside the repository are pinned to an exact commit, so a hijacked release can't slip in.
+- **Dependencies.** Installs use the exact versions in the lockfile, and packages can't run install scripts unless they're allowed. Known vulnerabilities fail the Security workflow, and Dependabot waits a week before suggesting a new release.

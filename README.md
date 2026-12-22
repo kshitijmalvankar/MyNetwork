@@ -1,5 +1,7 @@
 # MyNetwork
 
+[![CI](https://github.com/kshitijmalvankar/MyNetwork/actions/workflows/ci.yml/badge.svg)](https://github.com/kshitijmalvankar/MyNetwork/actions/workflows/ci.yml)
+
 A private place for everyone you meet at networking events. Scan business cards on your phone or desktop, keep notes and voice notes about people, and ask your network questions in plain English: "Who did I meet from Acme?" "Which engineers mentioned hiring?"
 
 ## Features
@@ -64,7 +66,7 @@ pnpm seed:network --large
 | `pnpm build`, `pnpm start` | Production build and server |
 | `pnpm typecheck`, `pnpm lint` | Type and lint checks |
 | `pnpm test` | Unit tests |
-| `pnpm test:db` | Database security tests: each user sees only their own data. Changes are rolled back. |
+| `pnpm test:db` | Database security tests: each user sees only their own data. Changes are rolled back. Set `SUPABASE_DB_URL` to check another database. |
 | `pnpm test:e2e` | End-to-end tests in a real browser, with recorded AI responses (free) |
 | `pnpm test:e2e:record` | Same, with real AI models, saving their responses for replay; costs under a cent |
 | `pnpm eval [extract\|ask\|brief\|voice\|insights]` | Live AI quality checks on fictional data; costs a few cents. Results are in [evals/results/summary.md](evals/results/summary.md). |
@@ -76,7 +78,7 @@ pnpm seed:network --large
 | `pnpm reindex` | Rebuild search after changing the embedding model |
 | `pnpm rotate:master-key [--apply]` | Re-wrap user keys after rotating the master key |
 | `pnpm icons` | Regenerate the favicon and app icons |
-| `pnpm secrets:check` | Block commits that contain keys |
+| `pnpm secrets:check [--all]` | Block commits that contain keys; `--all` checks every file in the repository |
 | `pnpm hooks:install` | Install git hooks on this machine: `secrets:check` before every commit, and the unit and end-to-end tests before every push |
 
 ## End-to-end tests
@@ -100,6 +102,16 @@ AI calls aren't made. They're replayed from `fixtures/ai`, so runs are free and 
 - **To refresh the recordings**, delete `fixtures/ai` and run `pnpm test:e2e:record`, which uses the real models (under a cent per run). Commit the new files.
 
 Add `E2E_SKIP_BUILD=1` to reuse the last build. `pnpm exec playwright show-report` opens the results, with traces of any failures.
+
+## Checks on GitHub
+
+Every push to `main` and every pull request runs these on GitHub Actions:
+- **CI** ([ci.yml](.github/workflows/ci.yml)): a search for committed keys, lint, types, unit tests, database security tests, a production build and the end-to-end tests.
+- **Security** ([security.yml](.github/workflows/security.yml)): CodeQL scans of the code and the workflows, and a check for known vulnerabilities in dependencies. It also runs every Monday.
+
+They need no secrets. The jobs that use a database start a temporary Supabase on the runner and build it from `supabase/migrations`, so they also prove that the migrations work from scratch. When an end-to-end test fails, its report and traces are attached to the run for a week.
+
+Dependabot opens pull requests for newer dependencies every Monday, and CI checks each one.
 
 ## Project layout
 
