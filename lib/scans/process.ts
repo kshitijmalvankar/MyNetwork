@@ -72,7 +72,7 @@ export async function processScan(scanId: string, { forceStrong = false } = {}):
   } catch (err) {
     if (err instanceof ExtractionFailedError) await recordUsage(userId, err.usage);
     const finalAttempt = scan.attempts >= MAX_ATTEMPTS;
-    console.error(`[scan] ${scanId} attempt ${scan.attempts} failed:`, err instanceof Error ? err.message : err);
+    console.error("[scan] attempt failed", { scan: scan.id, attempt: scan.attempts }, err instanceof Error ? err.message : err);
     await db
       .from("scans")
       .update({
