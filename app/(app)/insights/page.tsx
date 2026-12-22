@@ -55,7 +55,7 @@ function Ranked({ title, description, rows }: { title: string; description: stri
                   </span>
                   <span className="flex w-28 shrink-0 items-center gap-2">
                     <span className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
-                      <span className="block h-full rounded-full bg-[#2a78d6] dark:bg-[#3987e5]" style={{ width: `${(r.count / max) * 100}%` }} />
+                      <span className="block h-full rounded-full bg-[#e0563a] dark:bg-[#ec7350]" style={{ width: `${(r.count / max) * 100}%` }} />
                     </span>
                     <span className="w-6 text-right text-sm tabular-nums text-muted-foreground">{r.count}</span>
                   </span>
@@ -131,8 +131,8 @@ export default async function InsightsPage() {
           value={`${inTouchPct}%`}
           detail={
             <span className="flex items-center gap-2">
-              <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#cde2fb] dark:bg-[#184f95]">
-                <span className="block h-full rounded-full bg-[#2a78d6] dark:bg-[#3987e5]" style={{ width: `${inTouchPct}%` }} />
+              <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                <span className="block h-full rounded-full bg-[#e0563a] dark:bg-[#ec7350]" style={{ width: `${inTouchPct}%` }} />
               </span>
               {inTouch} of {s.totals.people}
             </span>

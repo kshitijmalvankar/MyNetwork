@@ -8,9 +8,9 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import type { Row } from "@/lib/chart-rows";
 
-/** One series per chart, so one hue: slot 1 of the validated palette, stepped for each mode. */
+/** One series per chart, so one hue: the coral that people have on the graph, stepped for each mode. */
 const config = {
-  count: { label: "People", theme: { light: "#2a78d6", dark: "#3987e5" } },
+  count: { label: "People", theme: { light: "#e0563a", dark: "#ec7350" } },
 } satisfies ChartConfig;
 
 function DataTable({ rows, label }: { rows: Row[]; label: string }) {
