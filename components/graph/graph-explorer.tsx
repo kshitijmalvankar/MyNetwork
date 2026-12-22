@@ -1,628 +1,463 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Building2Icon, CalendarDaysIcon, ExternalLinkIcon, HashIcon, MapPinIcon, MaximizeIcon, MessageCircleIcon, SearchIcon, UserIcon, XIcon } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useSearchParams } from "next/navigation";
+import { ArrowLeftIcon, MaximizeIcon, MinusIcon, PlusIcon, SearchIcon, SlidersHorizontalIcon, XIcon } from "lucide-react";
+import { countryLabel, GroupDetails, ListView, NodeDetails, peopleAt, type Network } from "@/components/graph/details";
 import { ForceCanvas, KIND_COLORS, type ForceCanvasHandle } from "@/components/graph/force-canvas";
-import { PersonAvatar } from "@/components/contacts/person-avatar";
-import { Badge } from "@/components/ui/badge";
+import { OverviewCards } from "@/components/graph/overview-cards";
 import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { formatDay } from "@/lib/dates";
-import { timeAgo } from "@/lib/format";
+import { employerResolver, formerColleagues } from "@/lib/connections";
 import type { GraphData } from "@/lib/graph";
-import { employerResolver, formerColleagues, statedFrom, type WorkedTogether } from "@/lib/connections";
-import { buildGraph, HUB_LINKS, matchingPeople, placeId, similarTo, type GraphFilters, type GraphOptions, type NodeKind } from "@/lib/graph-model";
+import { bridgesOf, spotsIn, type Layouts } from "@/lib/group-layout";
+import { buildGraph, HUB_LINKS, linksBetween, matchingPeople, subgraph, type GraphFilters, type GraphLink, type GraphNode, type GraphOptions, type NodeKind } from "@/lib/graph-model";
+import type { BigPicture } from "@/lib/overview";
 import { cn } from "@/lib/utils";
 
 const ANY = "__any";
-const ON = "data-[state=on]:border-brand/40 data-[state=on]:bg-brand-subtle data-[state=on]:text-brand";
-const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
-const country = (code: string) => {
-  try {
-    return regionNames.of(code) ?? code;
-  } catch {
-    return code;
-  }
+const LAYERS: [keyof GraphOptions, string][] = [
+  ["companies", "Companies"],
+  ["events", "Events"],
+  ["ties", "Who knows whom"],
+  ["places", "Places"],
+  ["topics", "Topics"],
+  ["similar", "Similar people"],
+];
+const NO_LINKS: GraphLink[] = [];
+const NO_GROUPS: string[] = [];
+/** Width of the panel beside the map, with its margins. */
+const PANEL = 352;
+
+function useMedia(query: string, onServer: boolean) {
+  return useSyncExternalStore(
+    (changed) => {
+      const m = window.matchMedia(query);
+      m.addEventListener("change", changed);
+      return () => m.removeEventListener("change", changed);
+    },
+    () => window.matchMedia(query).matches,
+    () => onServer,
+  );
+}
+
+const SHAPES: Record<NodeKind, string> = {
+  person: "rounded-full",
+  company: "rounded-[3px]",
+  event: "rotate-45 rounded-[2px]",
+  place: "[clip-path:polygon(50%_0,100%_100%,0_100%)]",
+  topic: "[clip-path:polygon(25%_0,75%_0,100%_50%,75%_100%,25%_100%,0_50%)]",
 };
 
-// The details panel sits beside the map only when there's room; otherwise it's a bottom drawer.
-const wideQuery = "(min-width: 1280px)";
-function useWide() {
-  return useSyncExternalStore(
-    (cb) => {
-      const m = window.matchMedia(wideQuery);
-      m.addEventListener("change", cb);
-      return () => m.removeEventListener("change", cb);
-    },
-    () => window.matchMedia(wideQuery).matches,
-    () => true,
-  );
-}
-
-function KindIcon({ kind, className }: { kind: NodeKind; className?: string }) {
-  const Icon = kind === "person" ? UserIcon : kind === "company" ? Building2Icon : kind === "place" ? MapPinIcon : kind === "topic" ? HashIcon : CalendarDaysIcon;
-  return <Icon className={className} />;
-}
-
-function Legend() {
-  const items: [NodeKind, string, string][] = [
-    ["person", "People", "rounded-full"],
-    ["company", "Companies", "rounded-[3px]"],
-    ["event", "Events", "rotate-45 rounded-[2px]"],
-    ["place", "Places", "[clip-path:polygon(50%_0,100%_100%,0_100%)]"],
-    ["topic", "Topics", "[clip-path:polygon(25%_0,75%_0,100%_50%,75%_100%,25%_100%,0_50%)]"],
-  ];
+/** `mode`: the big picture, one person's links on it, or the detailed map. */
+function Legend({ kinds, mode, className }: { kinds: [NodeKind, string][]; mode: "groups" | "person" | "detailed"; className?: string }) {
+  const swatch = (kind: NodeKind) => ({ "--c": KIND_COLORS.light[kind], "--cd": KIND_COLORS.dark[kind] }) as React.CSSProperties;
   return (
-    <div className="pointer-events-none absolute right-3 bottom-3 left-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border bg-background/85 px-3 py-2 text-xs text-muted-foreground backdrop-blur sm:right-auto">
-      {items.map(([kind, label, shape]) => (
-        <span key={kind} className="flex items-center gap-1.5">
-          <span className={cn("inline-block size-2.5 bg-[var(--c)] dark:bg-[var(--cd)]", shape)} style={{ "--c": KIND_COLORS.light[kind], "--cd": KIND_COLORS.dark[kind] } as React.CSSProperties} />
-          {label}
-        </span>
-      ))}
-      <span className="flex items-center gap-1.5">
-        <span className="inline-block w-4 border-t border-dotted border-muted-foreground" />
-        Past job
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="inline-block w-4 border-t-2 border-brand" />
-        Know each other
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span className="inline-block w-4 border-t border-dashed border-muted-foreground" />
-        Similar
-      </span>
-    </div>
-  );
-}
-
-type Selection = { id: string; kind: NodeKind } | null;
-
-function PersonRow({ id, data, onSelect, detail }: { id: string; data: GraphData; onSelect: (id: string) => void; detail?: React.ReactNode }) {
-  const p = data.people.find((x) => x.id === id);
-  if (!p) return null;
-  const company = data.companies.find((c) => c.id === p.companyId)?.name;
-  return (
-    <li>
-      <button type="button" onClick={() => onSelect(p.id)} className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-accent">
-        <PersonAvatar name={p.name} className="size-7 text-[10px]" />
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-medium">{p.name}</span>
-          <span className="block truncate text-xs text-muted-foreground">{[p.title, company].filter(Boolean).join(" · ") || "—"}</span>
-          {detail}
-        </span>
-      </button>
-    </li>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="space-y-1.5">
-      <h3 className="px-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-function Details({
-  selection,
-  data,
-  worked,
-  pastAt,
-  onSelect,
-  onShowOnly,
-}: {
-  selection: NonNullable<Selection>;
-  data: GraphData;
-  worked: WorkedTogether[];
-  /** Company id → people who used to work there. */
-  pastAt: Map<string, string[]>;
-  onSelect: (id: string) => void;
-  onShowOnly: (ids: string[]) => void;
-}) {
-  if (selection.kind === "person") {
-    const p = data.people.find((x) => x.id === selection.id)!;
-    const first = p.name.split(/\s+/)[0];
-    const company = data.companies.find((c) => c.id === p.companyId);
-    const colleagues = company ? data.people.filter((x) => x.companyId === company.id && x.id !== p.id) : [];
-    const events = data.metAt.filter(([pid]) => pid === p.id).map(([, e]) => data.events.find((x) => x.id === e)!).filter(Boolean);
-    const known = data.links.filter((l) => l.contactId === p.id || l.otherId === p.id).map((l) => statedFrom(l, p.id));
-    const together = worked.filter((w) => w.a === p.id || w.b === p.id);
-    // People already listed above aren't repeated as similar.
-    const similar = similarTo(data, p.id, { exclude: [...known.map((k) => k.otherId), ...together.map((w) => (w.a === p.id ? w.b : w.a))] });
-    return (
-      <div className="space-y-5">
-        <div className="space-y-2 px-2">
-          <div className="flex flex-wrap gap-1.5">
-            {p.roleFamily && <Badge variant="secondary">{p.roleFamily}</Badge>}
-            {p.seniority && <Badge variant="outline">{p.seniority}</Badge>}
-            {p.industry && <Badge variant="outline">{p.industry}</Badge>}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            {[p.city, p.country && country(p.country)].filter(Boolean).join(", ")}
-            {(p.city || p.country) && " · "}
-            Last in touch {timeAgo(p.lastContact)}
-          </p>
-          <div className="flex flex-wrap gap-2 pt-1">
-            <Button size="sm" asChild>
-              <Link href={`/contacts/${p.id}`}>
-                <ExternalLinkIcon data-icon="inline-start" />
-                Open profile
-              </Link>
-            </Button>
-            <Button size="sm" variant="outline" asChild>
-              <Link href={`/ask?q=${encodeURIComponent(`Who else in my network could ${p.name.split(/\s+/)[0]} help, or help them?`)}`}>
-                <MessageCircleIcon data-icon="inline-start" />
-                Ask
-              </Link>
-            </Button>
-          </div>
-        </div>
-        {known.length > 0 && (
-          <Section title="Know each other">
-            <ul>
-              {known.map((k) => (
-                <PersonRow
-                  key={`${k.label}-${k.otherId}`}
-                  id={k.otherId}
-                  data={data}
-                  onSelect={onSelect}
-                  detail={
-                    <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
-                      {k.label === "Knows"
-                        ? `Knows ${first}`
-                        : k.label === "Introduced by"
-                          ? `Introduced you to ${first}`
-                          : `${first} introduced you to ${data.people.find((x) => x.id === k.otherId)?.name.split(/\s+/)[0]}`}
-                    </span>
-                  }
-                />
-              ))}
-            </ul>
-          </Section>
-        )}
-        {together.length > 0 && (
-          <Section title="Worked together">
-            <ul>
-              {together.slice(0, 12).map((w) => (
-                <PersonRow
-                  key={`${w.a}-${w.b}`}
-                  id={w.a === p.id ? w.b : w.a}
-                  data={data}
-                  onSelect={onSelect}
-                  detail={
-                    <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
-                      {w.how.kind === "both_past" ? `Both used to work at ${w.company}` : w.how.formerly === p.id ? `Now at ${w.company}` : `Used to work at ${w.company}`}
-                    </span>
-                  }
-                />
-              ))}
-            </ul>
-          </Section>
-        )}
-        {similar.length > 0 && (
-          <Section title="Similar people">
-            <ul>
-              {similar.map((s) => (
-                <PersonRow
-                  key={s.person.id}
-                  id={s.person.id}
-                  data={data}
-                  onSelect={onSelect}
-                  detail={<span className="mt-0.5 block truncate text-[11px] text-muted-foreground">{s.reasons.slice(0, 2).join(" · ")}</span>}
-                />
-              ))}
-            </ul>
-          </Section>
-        )}
-        {company && (
-          <Section title={`At ${company.name}`}>
-            {colleagues.length ? (
-              <ul>
-                {colleagues.slice(0, 8).map((c) => (
-                  <PersonRow key={c.id} id={c.id} data={data} onSelect={onSelect} />
-                ))}
-              </ul>
-            ) : (
-              <p className="px-2 text-sm text-muted-foreground">No one else from {company.name} yet.</p>
-            )}
-          </Section>
-        )}
-        {events.length > 0 && (
-          <Section title="Met at">
-            <ul>
-              {events.map((e) => (
-                <li key={e.id}>
-                  <button type="button" onClick={() => onSelect(e.id)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-accent">
-                    <CalendarDaysIcon className="size-4 text-muted-foreground" />
-                    <span className="flex-1 truncate">{e.name}</span>
-                    {e.date && <span className="text-xs text-muted-foreground">{formatDay(e.date)}</span>}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Section>
-        )}
-      </div>
-    );
-  }
-
-  const isCompany = selection.kind === "company";
-  const isPlace = selection.kind === "place";
-  const isTopic = selection.kind === "topic";
-  const company = isCompany ? data.companies.find((c) => c.id === selection.id) : undefined;
-  const ev = selection.kind === "event" ? data.events.find((e) => e.id === selection.id) : undefined;
-  const pastHere = isCompany ? (pastAt.get(selection.id) ?? []) : [];
-  const people = isCompany
-    ? data.people.filter((p) => p.companyId === selection.id).map((p) => p.id)
-    : isPlace
-      ? data.people.filter((p) => p.city && placeId(p) === selection.id).map((p) => p.id)
-      : isTopic
-        ? data.people.filter((p) => p.topics.includes(selection.id.slice(6))).map((p) => p.id)
-        : data.metAt.filter(([, e]) => e === selection.id).map(([p]) => p);
-  const count = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
-  return (
-    <div className="space-y-5">
-      <div className="space-y-2 px-2">
-        <p className="text-xs text-muted-foreground">
-          {isCompany
-            ? [company?.industry, count(people.length), pastHere.length > 0 && `${pastHere.length} used to work here`].filter(Boolean).join(" · ")
-            : isPlace
-              ? `${count(people.length)} based here`
-              : isTopic
-                ? `${count(people.length)} work on this`
-              : [ev?.date && formatDay(ev.date), ev?.location, `${count(people.length)} met`].filter(Boolean).join(" · ")}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={() => onShowOnly(people)}>
-            Show only them
-          </Button>
-          {selection.kind === "event" && (
-            <Button size="sm" variant="outline" asChild>
-              <Link href={`/events/${selection.id}`}>
-                <ExternalLinkIcon data-icon="inline-start" />
-                Open event
-              </Link>
-            </Button>
-          )}
-        </div>
-      </div>
-      {people.length > 0 && (
-        <Section title={isCompany ? "Work here" : "People"}>
-          <ul>
-            {people.map((id) => (
-              <PersonRow key={id} id={id} data={data} onSelect={onSelect} />
-            ))}
-          </ul>
-        </Section>
-      )}
-      {pastHere.length > 0 && (
-        <Section title="Used to work here">
-          <ul>
-            {pastHere.map((id) => (
-              <PersonRow key={id} id={id} data={data} onSelect={onSelect} />
-            ))}
-          </ul>
-        </Section>
+    <div className={cn("pointer-events-none flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-card/90 px-3 py-1.5 text-xs text-muted-foreground", className)}>
+      {mode === "person" ? (
+        <>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block h-0.5 w-4 rounded-full bg-(--c) dark:bg-(--cd)" style={swatch("person")} />
+            Links to a group or person
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block w-4 border-t-2 border-dotted border-foreground" />
+            Worked together
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block w-4 border-t-2 border-dashed border-muted-foreground" />
+            Similar
+          </span>
+        </>
+      ) : mode === "groups" ? (
+        <>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block size-2 rounded-full bg-(--c) opacity-45 dark:bg-(--cd)" style={swatch("person")} />
+            Person
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block size-3 rounded-full bg-(--c) dark:bg-(--cd)" style={swatch("person")} />
+            Connector
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block h-1 w-4 rounded-full bg-(--c) opacity-35 dark:bg-(--cd)" style={swatch("person")} />
+            Groups they link
+          </span>
+        </>
+      ) : (
+        kinds.map(([kind, label]) => (
+          <span key={kind} className="flex items-center gap-1.5">
+            <span className={cn("inline-block size-2.5 bg-(--c) dark:bg-(--cd)", SHAPES[kind])} style={swatch(kind)} />
+            {label}
+          </span>
+        ))
       )}
     </div>
   );
 }
 
-function ListView({ data, emphasis, onSelect }: { data: GraphData; emphasis: Set<string> | null; onSelect: (id: string) => void }) {
-  const visible = (ids: string[]) => (emphasis ? ids.filter((id) => emphasis.has(id)) : ids);
-  const groups = [
-    ...data.companies.map((c) => ({ id: c.id, kind: "company" as const, name: c.name, people: visible(data.people.filter((p) => p.companyId === c.id).map((p) => p.id)) })),
-    ...data.events.map((e) => ({ id: e.id, kind: "event" as const, name: e.name, people: visible(data.metAt.filter(([, x]) => x === e.id).map(([p]) => p)) })),
-  ]
-    .filter((g) => g.people.length > 0)
-    .sort((a, b) => b.people.length - a.people.length || a.name.localeCompare(b.name));
-  if (groups.length === 0) return <p className="p-6 text-sm text-muted-foreground">No one matches these filters.</p>;
-  return (
-    <div className="grid gap-3 p-3 sm:grid-cols-2 xl:grid-cols-3">
-      {groups.map((g) => (
-        <section key={g.id} className="rounded-xl border bg-background p-2">
-          <button type="button" onClick={() => onSelect(g.id)} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-accent">
-            <KindIcon kind={g.kind} className="size-4 text-muted-foreground" />
-            <span className="flex-1 truncate text-sm font-semibold">{g.name}</span>
-            <span className="text-xs text-muted-foreground tabular-nums">{g.people.length}</span>
-          </button>
-          <ul>
-            {g.people.slice(0, 12).map((id) => (
-              <PersonRow key={id} id={id} data={data} onSelect={onSelect} />
-            ))}
-          </ul>
-        </section>
-      ))}
-    </div>
-  );
-}
+const countOf = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "person" : "people"}`;
+const uniq = (values: (string | null)[]) => [...new Set(values.filter((v): v is string => Boolean(v)))].sort();
 
-export function GraphExplorer({ data, initialFocus, initialPeople }: { data: GraphData; initialFocus?: string; initialPeople?: string[] }) {
-  const router = useRouter();
-  const wide = useWide();
+/**
+ * The graph page: the network in words, then the map. The map opens on the
+ * big picture, with each group as a bubble; opening a group shows its people
+ * with the companies, events and places that connect them. What's open is kept
+ * in the address, so Back closes a group and links can point at one.
+ */
+export function GraphExplorer({ data, picture, layouts }: { data: GraphData; picture: BigPicture; layouts: Layouts }) {
+  const params = useSearchParams();
+  const wide = useMedia("(min-width: 1024px)", true);
+  const phone = useMedia("(max-width: 767px)", false);
   const canvas = useRef<ForceCanvasHandle>(null);
+  const mapArea = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<"map" | "list">("map");
-  // Similar links and places start hidden (they tangle the map); a selected person always shows their similar ones.
-  const [layers, setLayers] = useState<(keyof GraphOptions)[]>(["companies", "events", "ties"]);
+  const [layers, setLayers] = useState<(keyof GraphOptions)[]>(["companies", "events", "ties", "places"]);
   const [filters, setFilters] = useState<GraphFilters>({});
-  const [only, setOnly] = useState<Set<string> | null>(initialPeople?.length ? new Set(initialPeople) : null);
-  const [selection, setSelection] = useState<Selection>(() => {
-    if (!initialFocus) return null;
-    const kind: NodeKind | null = data.people.some((p) => p.id === initialFocus)
-      ? "person"
-      : data.companies.some((c) => c.id === initialFocus)
-        ? "company"
-        : data.events.some((e) => e.id === initialFocus)
-          ? "event"
-          : null;
-    return kind ? { id: initialFocus, kind } : null;
-  });
+  // Places and topics are picked here only: what someone works on stays out of the address.
+  const [hub, setHub] = useState<string | null>(null);
 
-  const options = useMemo<GraphOptions>(
-    () => ({ companies: layers.includes("companies"), events: layers.includes("events"), places: layers.includes("places"), topics: layers.includes("topics"), ties: layers.includes("ties"), similar: true }),
-    [layers],
-  );
-  const graph = useMemo(() => buildGraph(data, options), [data, options]);
-  const worked = useMemo(() => formerColleagues(data.people, data.companies), [data]);
-  const pastAt = useMemo(() => {
+  const network = useMemo<Network>(() => {
     const resolve = employerResolver(data.companies);
-    const map = new Map<string, string[]>();
+    const pastAt = new Map<string, string[]>();
     for (const p of data.people) {
       for (const id of new Set(p.pastCompanies.flatMap((name) => resolve(name)?.id ?? []))) {
-        if (id !== p.companyId) map.set(id, [...(map.get(id) ?? []), p.id]);
+        if (id !== p.companyId) pastAt.set(id, [...(pastAt.get(id) ?? []), p.id]);
       }
     }
-    return map;
-  }, [data]);
-  const companyName = useCallback((id: string) => data.companies.find((c) => c.id === id)?.name, [data]);
-  // Names of every node, including companies that only appear in past jobs, and places.
-  const labels = useMemo(
-    () => new Map(buildGraph(data, { companies: true, events: true, places: true, topics: true, ties: false, similar: false }).nodes.map((n) => [n.id, n.label])),
-    [data],
-  );
-  const label = useCallback((id: string) => labels.get(id), [labels]);
+    return {
+      data,
+      people: new Map(data.people.map((p) => [p.id, p])),
+      companies: new Map(data.companies.map((c) => [c.id, c])),
+      events: new Map(data.events.map((e) => [e.id, e])),
+      worked: formerColleagues(data.people, data.companies),
+      pastAt,
+      groups: picture.groups,
+      groupOf: new Map(picture.groups.flatMap((g) => g.people.map((p) => [p, g] as const))),
+      connectors: new Map(picture.connectors.map((c) => [c.id, c])),
+    };
+  }, [data, picture]);
 
-  // Bright nodes: people matching the filters (and/or the set from Ask), plus the hubs they connect to.
-  const emphasis = useMemo(() => {
-    const matched = matchingPeople(data.people, filters, companyName);
-    const people = only && matched ? new Set([...only].filter((id) => matched.has(id))) : (only ?? matched);
-    if (!people) return null;
-    const bright = new Set(people);
-    for (const l of graph.links) if (HUB_LINKS.has(l.kind) && people.has(l.source)) bright.add(l.target);
-    return bright;
-  }, [data.people, filters, companyName, only, graph.links]);
-
-  const matchCount = emphasis ? data.people.filter((p) => emphasis.has(p.id)).length : data.people.length;
   const kindOf = useCallback(
-    (id: string): NodeKind =>
-      id.startsWith("place:")
-        ? "place"
-        : id.startsWith("topic:")
-          ? "topic"
-        : id.startsWith("past:") || data.companies.some((c) => c.id === id)
-          ? "company"
-          : data.people.some((p) => p.id === id)
-            ? "person"
-            : "event",
-    [data],
+    (id: string): NodeKind | null =>
+      network.people.has(id) ? "person" : network.companies.has(id) || id.startsWith("past:") ? "company" : network.events.has(id) ? "event" : id.startsWith("place:") ? "place" : id.startsWith("topic:") ? "topic" : null,
+    [network],
   );
+  const group = picture.groups.find((g) => g.id === params.get("group")) ?? null;
+  const focus = params.get("focus");
+  const selected = hub ?? (focus && kindOf(focus) ? focus : null);
+  const kind = selected ? kindOf(selected) : null;
+  const askedFor = params.get("people");
+  const asked = useMemo(() => {
+    const ids = (askedFor ?? "").split(",").filter((id) => network.people.has(id));
+    return ids.length ? new Set(ids) : null;
+  }, [askedFor, network]);
+
+  const go = useCallback((change: { group?: string | null; focus?: string | null; people?: null }) => {
+    const next = new URLSearchParams(window.location.search);
+    for (const [key, value] of Object.entries(change)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    const url = next.size ? `?${next}` : window.location.pathname;
+    // Opening a group is a step Back can undo; picking people isn't.
+    window.history[change.group ? "pushState" : "replaceState"](null, "", url);
+  }, []);
+
   const select = useCallback(
     (id: string | null) => {
-      setSelection(id ? { id, kind: kindOf(id) } : null);
-      if (id && view === "map") canvas.current?.focus(id);
+      const picked = id ? kindOf(id) : null;
+      const linkable = picked === "person" || network.companies.has(id ?? "") || picked === "event";
+      setHub(id && picked && !linkable ? id : null);
+      // Someone outside the open group is shown on the big picture.
+      const leaves = group && id && picked === "person" && !group.people.includes(id);
+      go({ focus: linkable ? id : null, ...(leaves ? { group: null } : {}) });
     },
-    [kindOf, view],
+    [go, group, kindOf, network],
+  );
+  const showMap = () => mapArea.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  // Links from a profile or an Ask answer point at someone on the map, so start there.
+  const [startAtMap] = useState(() => params.size > 0);
+  useEffect(() => {
+    if (startAtMap) mapArea.current?.scrollIntoView({ block: "start" });
+  }, [startAtMap]);
+  const openGroup = useCallback(
+    (id: string | null) => {
+      setHub(null);
+      go({ group: id, focus: null });
+    },
+    [go],
   );
 
-  const options_ = (values: (string | null)[]) => [...new Set(values.filter((v): v is string => Boolean(v)))].sort();
-  const choices = {
-    roleFamily: options_(data.people.map((p) => p.roleFamily)),
-    seniority: options_(data.people.map((p) => p.seniority)),
-    industry: options_(data.people.map((p) => p.industry)),
-    country: options_(data.people.map((p) => p.country)),
-  };
-  const setFilter = (key: keyof GraphFilters, value: string) => setFilters((f) => ({ ...f, [key]: value === ANY ? undefined : value }));
-  const anyFilter = Boolean(filters.roleFamily || filters.seniority || filters.industry || filters.country || filters.query);
+  const companyName = useCallback((id: string) => network.companies.get(id)?.name, [network]);
+  const matched = useMemo(() => {
+    const byFilter = matchingPeople(data.people, filters, companyName);
+    return asked && byFilter ? new Set([...asked].filter((id) => byFilter.has(id))) : (asked ?? byFilter);
+  }, [asked, companyName, data.people, filters]);
 
-  const title = selection ? (selection.kind === "person" ? data.people.find((p) => p.id === selection.id)?.name : label(selection.id)) : null;
-  const subtitle =
-    selection?.kind === "person"
-      ? (() => {
-          const p = data.people.find((x) => x.id === selection.id);
-          return [p?.title, p?.companyId && companyName(p.companyId)].filter(Boolean).join(" at ");
-        })()
-      : selection?.kind === "company"
-        ? selection.id.startsWith("past:")
+  // The big picture: everyone in their group's bubble. Without groups yet, the detailed map shows everyone.
+  const bubbled = picture.groups.length > 0 && !group;
+  const bridges = useMemo(() => bridgesOf(picture.connectors), [picture.connectors]);
+  const bubbles = phone ? layouts.tall : layouts.wide;
+  const everyone = useMemo<GraphNode[]>(() => {
+    const spots = spotsIn(bubbles, picture.groups, picture.loose);
+    return data.people.map((p) => ({ id: p.id, kind: "person", label: p.name, size: 1, fx: spots.get(p.id)?.x, fy: spots.get(p.id)?.y }));
+  }, [bubbles, data.people, picture]);
+  const connectorIds = useMemo(() => new Set(network.connectors.keys()), [network]);
+  const personLinks = useMemo(() => (bubbled && selected && kind === "person" ? linksBetween(data, network.worked, selected) : NO_LINKS), [bubbled, data, kind, network, selected]);
+
+  // The detailed map: one group with what connects its people.
+  const detailed = useMemo(() => {
+    if (bubbled) return null;
+    const full = buildGraph(data, {
+      companies: layers.includes("companies"),
+      events: layers.includes("events"),
+      places: layers.includes("places"),
+      topics: layers.includes("topics"),
+      ties: layers.includes("ties"),
+      similar: true,
+    });
+    return group ? subgraph(full, new Set(group.people)) : full;
+  }, [bubbled, data, group, layers]);
+  const nodes = detailed?.nodes ?? everyone;
+  const links = detailed?.links ?? personLinks;
+
+  // Bright: people matching the filters or the Ask answer, or everyone at the picked company, event, place or topic.
+  const emphasis = useMemo(() => {
+    if (bubbled) return selected && kind && kind !== "person" ? new Set([...peopleAt(network, selected, kind), ...(network.pastAt.get(selected) ?? [])]) : matched;
+    if (!matched) return null;
+    const bright = new Set(matched);
+    for (const l of links) if (HUB_LINKS.has(l.kind) && matched.has(l.source)) bright.add(l.target);
+    return bright;
+  }, [bubbled, kind, links, matched, network, selected]);
+
+  const inView = group ? group.people : data.people.map((p) => p.id);
+  const matchCount = matched ? inView.filter((id) => matched.has(id)).length : inView.length;
+  const pool = group ? group.people.map((id) => network.people.get(id)!) : data.people;
+  const choices = {
+    roleFamily: uniq(pool.map((p) => p.roleFamily)),
+    seniority: uniq(pool.map((p) => p.seniority)),
+    industry: uniq(pool.map((p) => p.industry)),
+    country: uniq(pool.map((p) => p.country)),
+  };
+  const active = (["roleFamily", "seniority", "industry", "country"] as const).filter((key) => filters[key]).length;
+
+  const person = kind === "person" && selected ? network.people.get(selected) : undefined;
+  const title = !selected
+    ? group?.name
+    : (person?.name ?? network.companies.get(selected)?.name ?? network.events.get(selected)?.name ?? (selected.startsWith("place:") ? selected.slice(6).split("|")[0] : (nodes.find((n) => n.id === selected)?.label ?? selected.slice(selected.indexOf(":") + 1))));
+  const subtitle = !selected
+    ? group && countOf(group.people.length)
+    : person
+      ? [person.title, person.companyId && companyName(person.companyId)].filter(Boolean).join(" at ")
+      : kind === "company"
+        ? selected.startsWith("past:")
           ? "Company from past jobs"
           : "Company"
-        : selection?.kind === "place"
+        : kind === "place"
           ? "Place"
-          : selection?.kind === "topic"
+          : kind === "topic"
             ? "Topic"
-          : selection
-            ? "Event"
-            : null;
+            : "Event";
+  const details = selected && kind ? <NodeDetails key={selected} id={selected} kind={kind} network={network} onSelect={select} onGroup={openGroup} /> : group ? <GroupDetails key={group.id} group={group} network={network} onSelect={select} /> : null;
+  const panel = wide && details !== null;
+  const close = () => (selected ? select(null) : openGroup(null));
 
-  const details = selection && title && (
-    <Details
-      selection={selection}
-      data={data}
-      worked={worked}
-      pastAt={pastAt}
-      onSelect={(id) => select(id)}
-      onShowOnly={(ids) => {
-        setOnly(new Set(ids));
-        requestAnimationFrame(() => canvas.current?.fit(new Set(ids)));
-      }}
-    />
-  );
+  const legendKinds = ([["person", "People"], ["company", "Companies"], ["event", "Events"], ["place", "Places"], ["topic", "Topics"]] as [NodeKind, string][]).filter(([k]) => nodes.some((n) => n.kind === k));
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full sm:w-64">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={filters.query ?? ""}
-            onChange={(e) => setFilters((f) => ({ ...f, query: e.target.value || undefined }))}
-            placeholder="Name, company, title or city"
-            className="pl-8"
-            aria-label="Highlight people"
-          />
-        </div>
-        {(
-          [
-            ["roleFamily", "Any role"],
-            ["seniority", "Any seniority"],
-            ["industry", "Any industry"],
-            ["country", "Any country"],
-          ] as const
-        ).map(([key, placeholder]) =>
-          choices[key].length > 1 ? (
-            <Select key={key} value={filters[key] ?? ANY} onValueChange={(v) => setFilter(key, v)}>
-              <SelectTrigger size="sm" className={cn("w-auto min-w-28", filters[key] && "border-brand/50")} aria-label={placeholder}>
-                <SelectValue placeholder={placeholder} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ANY}>{placeholder}</SelectItem>
-                {choices[key].map((v) => (
-                  <SelectItem key={v} value={v}>
-                    {key === "country" ? country(v) : v}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : null,
-        )}
-        {anyFilter && (
-          <Button size="sm" variant="ghost" onClick={() => setFilters({})}>
-            <XIcon data-icon="inline-start" />
-            Clear
-          </Button>
-        )}
-        <div className="flex w-full min-w-0 items-center gap-2 sm:ml-auto sm:w-auto">
-          {/* On a phone the switches scroll sideways rather than widening the page. */}
-          <div className="min-w-0 flex-1 overflow-x-auto sm:flex-none">
-            <ToggleGroup type="multiple" variant="outline" size="sm" value={layers} onValueChange={(v) => setLayers(v as (keyof GraphOptions)[])} aria-label="Show on the map">
-              <ToggleGroupItem value="companies" className={ON}>
-                Companies
-              </ToggleGroupItem>
-              <ToggleGroupItem value="events" className={ON}>
-                Events
-              </ToggleGroupItem>
-              <ToggleGroupItem value="places" className={ON}>
-                Places
-              </ToggleGroupItem>
-              <ToggleGroupItem value="topics" className={ON}>
-                Topics
-              </ToggleGroupItem>
-              <ToggleGroupItem value="ties" className={ON}>
-                Who knows whom
-              </ToggleGroupItem>
-              <ToggleGroupItem value="similar" className={ON}>
-                Similar
-              </ToggleGroupItem>
-            </ToggleGroup>
+    <div className="space-y-6">
+      <OverviewCards
+        picture={picture}
+        nameOf={(id) => network.people.get(id)?.name ?? ""}
+        onGroup={(id) => {
+          openGroup(id);
+          showMap();
+        }}
+        onPerson={(id) => {
+          setHub(null);
+          go({ focus: id, group: null });
+          // Without room for a panel, details open over the page instead.
+          if (wide) showMap();
+        }}
+      />
+
+      <div ref={mapArea} className="scroll-mt-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1 sm:max-w-72">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={filters.query ?? ""}
+              onChange={(e) => setFilters((f) => ({ ...f, query: e.target.value || undefined }))}
+              placeholder="Find people"
+              className="rounded-full bg-card pl-9 shadow-sm dark:bg-card"
+              aria-label="Highlight people by name, company, title or city"
+            />
           </div>
-          <Tabs value={view} onValueChange={(v) => setView(v as "map" | "list")}>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" className="px-3" aria-label={active ? `Filters, ${active} on` : "Filters"}>
+                <SlidersHorizontalIcon />
+                <span className="hidden sm:inline">Filters</span>
+                {active > 0 && <span className="flex size-5 items-center justify-center rounded-full bg-brand text-[11px] text-brand-foreground">{active}</span>}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-80 gap-3 p-4">
+              {(
+                [
+                  ["roleFamily", "Any role"],
+                  ["seniority", "Any seniority"],
+                  ["industry", "Any industry"],
+                  ["country", "Any country"],
+                ] as const
+              ).map(([key, any]) =>
+                choices[key].length > 1 || filters[key] ? (
+                  <Select key={key} value={filters[key] ?? ANY} onValueChange={(v) => setFilters((f) => ({ ...f, [key]: v === ANY ? undefined : v }))}>
+                    <SelectTrigger className="w-full" aria-label={any}>
+                      <SelectValue placeholder={any} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={ANY}>{any}</SelectItem>
+                      {choices[key].map((v) => (
+                        <SelectItem key={v} value={v}>
+                          {key === "country" ? countryLabel(v) : v}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : null,
+              )}
+              {!bubbled && (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">Show on the map</p>
+                  <ToggleGroup type="multiple" size="sm" spacing={1} value={layers} onValueChange={(v) => setLayers(v as (keyof GraphOptions)[])} aria-label="Show on the map" className="flex-wrap">
+                    {LAYERS.map(([value, label]) => (
+                      <ToggleGroupItem key={value} value={value} className="bg-muted/60 text-muted-foreground data-[state=on]:bg-brand-subtle data-[state=on]:text-brand">
+                        {label}
+                      </ToggleGroupItem>
+                    ))}
+                  </ToggleGroup>
+                </div>
+              )}
+              {active > 0 && (
+                <Button size="sm" variant="ghost" className="self-start" onClick={() => setFilters((f) => ({ query: f.query }))}>
+                  Clear filters
+                </Button>
+              )}
+            </PopoverContent>
+          </Popover>
+          <Tabs value={view} onValueChange={(v) => setView(v as "map" | "list")} className="ml-auto">
             <TabsList>
               <TabsTrigger value="map">Map</TabsTrigger>
               <TabsTrigger value="list">List</TabsTrigger>
             </TabsList>
           </Tabs>
         </div>
-      </div>
 
-      {(only || anyFilter) && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-brand/30 bg-brand-subtle px-3 py-2 text-sm">
-          <span className="flex-1">
-            Showing {matchCount} of {data.people.length} people
-            {only && initialPeople?.length && only.size === initialPeople.length ? " from your question in Ask" : ""}.
-          </span>
-          {view === "map" && (
-            <Button size="sm" variant="ghost" onClick={() => canvas.current?.fit(emphasis)}>
-              <MaximizeIcon data-icon="inline-start" />
-              Zoom to them
-            </Button>
-          )}
-          {only && (
+        {matched && (
+          <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-brand-subtle py-1.5 pr-2 pl-4 text-sm">
+            <span className="flex-1" role="status">
+              {asked ? `${countOf(matchCount)} from your question in Ask` : `${matchCount} of ${countOf(inView.length)}`}
+            </span>
+            {view === "map" && matchCount > 0 && (
+              <Button size="sm" variant="ghost" onClick={() => canvas.current?.fit(emphasis)}>
+                Zoom to them
+              </Button>
+            )}
             <Button
               size="sm"
               variant="ghost"
               onClick={() => {
-                setOnly(null);
-                router.replace("/graph", { scroll: false });
+                setFilters({});
+                if (asked) go({ people: null });
               }}
             >
               Show everyone
             </Button>
-          )}
-        </div>
-      )}
+          </div>
+        )}
 
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="relative h-[calc(100dvh-19rem)] min-h-[420px] overflow-hidden rounded-xl border bg-card md:h-[calc(100dvh-15rem)]">
+        <div className="relative h-[68dvh] min-h-[420px] overflow-hidden rounded-3xl bg-card shadow-card lg:h-[calc(100dvh-7rem)] lg:min-h-[520px]">
           {view === "map" ? (
             <>
               <ForceCanvas
                 ref={canvas}
-                nodes={graph.nodes}
-                links={graph.links}
-                selectedId={selection?.id ?? null}
+                nodes={nodes}
+                links={links}
+                bubbles={bubbled ? bubbles : null}
+                bridges={bridges}
+                reach={selected ? (network.connectors.get(selected)?.groups.map((g) => g.id) ?? NO_GROUPS) : NO_GROUPS}
+                connectors={connectorIds}
+                selectedId={bubbled && kind !== "person" ? null : selected}
                 emphasis={emphasis}
-                showSimilar={layers.includes("similar")}
-                onSelect={(id) => setSelection(id ? { id, kind: kindOf(id) } : null)}
+                showSimilar={bubbled || layers.includes("similar")}
+                inset={panel ? PANEL : 0}
+                onSelect={select}
+                onOpenGroup={openGroup}
               />
-              <Legend />
-              <Button size="icon-sm" variant="outline" className="absolute top-3 right-3 bg-background/85 backdrop-blur" aria-label="Fit everything" onClick={() => canvas.current?.fit(emphasis)}>
-                <MaximizeIcon />
-              </Button>
+              <Legend kinds={legendKinds} mode={!bubbled ? "detailed" : person ? "person" : "groups"} className="absolute bottom-3 left-3 max-w-[calc(100%-5rem)]" />
+              <div className={cn("absolute bottom-3 flex flex-col rounded-full bg-card shadow-float", panel ? "right-[21.75rem]" : "right-3")}>
+                <Button size="icon" variant="ghost" aria-label="Zoom in" onClick={() => canvas.current?.zoomBy(1.5)}>
+                  <PlusIcon />
+                </Button>
+                <Button size="icon" variant="ghost" aria-label="Zoom out" onClick={() => canvas.current?.zoomBy(1 / 1.5)}>
+                  <MinusIcon />
+                </Button>
+                <Button size="icon" variant="ghost" aria-label="Show everything" onClick={() => canvas.current?.fit()}>
+                  <MaximizeIcon />
+                </Button>
+              </div>
             </>
           ) : (
             <div className="h-full overflow-y-auto">
-              <ListView data={data} emphasis={emphasis} onSelect={select} />
+              <ListView network={network} group={group} bright={matched} onSelect={select} onGroup={openGroup} className={cn(group && "pt-14", panel && "pr-[22rem] xl:grid-cols-2")} />
             </div>
+          )}
+          {group && (
+            <Button variant="outline" className="absolute top-3 left-3 bg-card shadow-float dark:bg-card" onClick={() => openGroup(null)}>
+              <ArrowLeftIcon data-icon="inline-start" />
+              All groups
+            </Button>
+          )}
+          {panel && (
+            <aside aria-label="Details" className="absolute inset-y-3 right-3 flex w-80 animate-in flex-col overflow-hidden rounded-2xl bg-card shadow-float duration-300 fade-in-0 slide-in-from-right-4 dark:bg-popover">
+              <div className="flex items-start gap-2 px-5 pt-4 pb-3">
+                <div className="min-w-0 flex-1">
+                  <h2 className="font-semibold text-balance">{title}</h2>
+                  {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
+                </div>
+                <Button size="icon-sm" variant="ghost" className="-mr-2" aria-label="Close" onClick={close}>
+                  <XIcon />
+                </Button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-5">{details}</div>
+            </aside>
           )}
         </div>
 
-        {wide ? (
-          <aside className="h-[calc(100dvh-15rem)] min-h-[420px] overflow-y-auto rounded-xl border bg-card p-3">
-            {selection && title ? (
-              <div className="space-y-4">
-                <div className="flex items-start gap-2 px-2 pt-1">
-                  <div className="min-w-0 flex-1">
-                    <h2 className="truncate font-semibold">{title}</h2>
-                    {subtitle && <p className="truncate text-sm text-muted-foreground">{subtitle}</p>}
-                  </div>
-                  <Button size="icon-sm" variant="ghost" aria-label="Close" onClick={() => setSelection(null)}>
-                    <XIcon />
-                  </Button>
-                </div>
-                {details}
-              </div>
-            ) : (
-              <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
-                <UserIcon className="size-5" />
-                Pick someone, a company or an event to see how they connect.
-              </div>
-            )}
-          </aside>
-        ) : (
-          <Drawer open={selection !== null} onOpenChange={(open) => !open && setSelection(null)}>
+        {/* On a phone a group's details sit under its map; people and companies open in a drawer. */}
+        {!wide && group && (
+          <section aria-label="Details" className="space-y-4 rounded-3xl bg-card px-3 py-5 shadow-card">
+            <div className="px-2">
+              <h2 className="text-lg font-semibold">{group.name}</h2>
+              <p className="text-sm text-muted-foreground">{countOf(group.people.length)}</p>
+            </div>
+            <GroupDetails key={group.id} group={group} network={network} onSelect={select} />
+          </section>
+        )}
+        {!wide && (
+          <Drawer open={selected !== null} onOpenChange={(open) => !open && select(null)}>
             <DrawerContent className="max-h-[80dvh]">
-              <DrawerHeader className="px-4 group-data-[vaul-drawer-direction=bottom]/drawer-content:text-left">
+              <DrawerHeader className="px-5 group-data-[vaul-drawer-direction=bottom]/drawer-content:text-left">
                 <DrawerTitle>{title}</DrawerTitle>
-                {subtitle && <DrawerDescription>{subtitle}</DrawerDescription>}
+                <DrawerDescription>{subtitle}</DrawerDescription>
               </DrawerHeader>
-              <div className="overflow-y-auto px-2 pb-6">{details}</div>
+              <div className="overflow-y-auto px-3 pb-6">{selected && details}</div>
             </DrawerContent>
           </Drawer>
         )}
