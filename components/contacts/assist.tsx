@@ -18,6 +18,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { parseDraft, type DraftChannel } from "@/lib/contacts/draft";
 import { timeAgo } from "@/lib/format";
 
 type Props = {
@@ -166,17 +167,11 @@ function BriefPanel({ contactId, firstName, emails, website, knownIds, onUsed }:
   );
 }
 
-function parseDraft(text: string) {
-  const match = /^\s*subject:\s*(.*)\n+/i.exec(text);
-  return match ? { subject: match[1].trim(), body: text.slice(match[0].length).trim() } : { subject: "", body: text.trim() };
-}
-
-type Channel = "email" | "message";
 type Tone = "warm" | "professional" | "casual";
 
 function DraftPanel({ contactId, firstName, emails, today, onUsed }: Pick<Props, "contactId" | "firstName" | "emails" | "today"> & { onUsed: () => void }) {
   const router = useRouter();
-  const [channel, setChannel] = useState<Channel>(emails.length ? "email" : "message");
+  const [channel, setChannel] = useState<DraftChannel>(emails.length ? "email" : "message");
   const [tone, setTone] = useState<Tone>("warm");
   const [intent, setIntent] = useState("");
   const [subject, setSubject] = useState("");
@@ -188,7 +183,7 @@ function DraftPanel({ contactId, firstName, emails, today, onUsed }: Pick<Props,
     api: `/api/contacts/${contactId}/draft`,
     streamProtocol: "text",
     onFinish: (_prompt, text) => {
-      const parsed = parseDraft(text);
+      const parsed = parseDraft(text, channel);
       setSubject(parsed.subject);
       setBody(parsed.body);
       onUsed();
@@ -203,7 +198,7 @@ function DraftPanel({ contactId, firstName, emails, today, onUsed }: Pick<Props,
     void complete("", { body: { channel, tone, intent: intent.trim() || undefined } });
   };
 
-  const live = isLoading ? parseDraft(completion) : null;
+  const live = isLoading ? parseDraft(completion, channel) : null;
   const done = !isLoading && body !== "";
   const fullText = channel === "email" && subject ? `Subject: ${subject}\n\n${body}` : body;
   const mailto = emails[0] ? `mailto:${emails[0]}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}` : null;
@@ -229,7 +224,7 @@ function DraftPanel({ contactId, firstName, emails, today, onUsed }: Pick<Props,
         <div className="grid gap-4 sm:grid-cols-2">
           <Field>
             <FieldLabel>Type</FieldLabel>
-            <ToggleGroup type="single" variant="outline" value={channel} onValueChange={(v) => v && setChannel(v as Channel)} className="w-full">
+            <ToggleGroup type="single" variant="outline" value={channel} onValueChange={(v) => v && setChannel(v as DraftChannel)} className="w-full">
               <ToggleGroupItem value="email" className="flex-1">
                 Email
               </ToggleGroupItem>
@@ -277,12 +272,12 @@ function DraftPanel({ contactId, firstName, emails, today, onUsed }: Pick<Props,
 
       {isLoading && (
         <div className="space-y-3 rounded-2xl bg-muted/60 p-4 text-[15px] leading-relaxed">
-          {!completion ? (
+          {!live?.started ? (
             <Writing />
           ) : (
             <>
-              {live?.subject && <p className="font-medium">{live.subject}</p>}
-              <p className="whitespace-pre-wrap">{live?.body}</p>
+              {live.subject && <p className="font-medium">{live.subject}</p>}
+              <p className="whitespace-pre-wrap">{live.body}</p>
             </>
           )}
         </div>
