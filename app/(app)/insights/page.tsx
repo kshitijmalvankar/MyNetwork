@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { CalendarDaysIcon, LightbulbIcon, ScanLineIcon } from "lucide-react";
+import { CalendarDaysIcon, LightbulbIcon, ScanLineIcon, WaypointsIcon } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { ChartCard } from "@/components/insights/charts";
 import { SummaryCard } from "@/components/insights/summary-card";
@@ -99,7 +99,18 @@ export default async function InsightsPage() {
 
   return (
     <PageContainer className="space-y-4">
-      <PageHeader title="Insights" description="Patterns across your network: who you know, where you met, and how you're keeping in touch." />
+      <PageHeader
+        title="Insights"
+        description="Patterns across your network: who you know, where you met, and how you're keeping in touch."
+        actions={
+          <Button variant="outline" asChild>
+            <Link href="/graph">
+              <WaypointsIcon data-icon="inline-start" />
+              Groups on the graph
+            </Link>
+          </Button>
+        }
+      />
 
       <SummaryCard />
 
