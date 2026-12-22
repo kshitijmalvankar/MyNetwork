@@ -4,6 +4,7 @@ import { z } from "zod";
 import { chatModel, costOf } from "@/lib/ai/client";
 import type { UsageEntry } from "@/lib/ai/metering";
 import { models } from "@/lib/ai/models";
+import { inLine, inTag } from "@/lib/ai/untrusted";
 
 /** Bump when the instructions change, so the eval results say which version they measured. */
 export const NOTE_PROMPT_VERSION = 3;
@@ -40,7 +41,9 @@ export type NoteContext = {
 
 const weekday = (isoDay: string) => new Date(`${isoDay}T12:00:00Z`).toLocaleDateString("en", { weekday: "long", timeZone: "UTC" });
 
-export function noteInstructions({ about, firstName, company, today, followUps }: NoteContext) {
+export function noteInstructions({ today, followUps, ...person }: NoteContext) {
+  const [about, firstName] = [inLine(person.about), inLine(person.firstName, 60)];
+  const company = person.company && inLine(person.company);
   return `You read a note the user wrote about ${about}, and pick out what it says, for the user to confirm. Today is ${weekday(today)}, ${today}.
 
 - followUps: ${
@@ -59,7 +62,7 @@ export function noteInstructions({ about, firstName, company, today, followUps }
 }
 
 export function notePrompt(body: string, topics: string[]) {
-  return `<existing_topics>\n${topics.join("\n")}\n</existing_topics>\n\n<note>\n${body.slice(0, 4000)}\n</note>`;
+  return `${inTag("existing_topics", topics.join("\n"))}\n\n${inTag("note", body.slice(0, 4000))}`;
 }
 
 /** Reads one note in a single model call: follow-ups, connections, past jobs and topics. */

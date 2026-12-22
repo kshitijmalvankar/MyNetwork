@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { models } from "@/lib/ai/models";
+import { inTag } from "@/lib/ai/untrusted";
 import { getContactDetail, type ContactDetail } from "@/lib/contacts/queries";
 import { blindIndexKey, deriveKey } from "@/lib/crypto/keys";
 import { countryName } from "@/lib/knowledge/text";
@@ -174,9 +175,9 @@ ${SHARED_RULES}
 }
 
 export function draftPrompt(context: string, request: DraftRequest) {
-  return `<context>\n${context}\n</context>\n\n${request.intent ? `What the message should do: ${request.intent}` : "Purpose: a friendly follow-up to stay in touch."}`;
+  return `${inTag("context", context)}\n\n${request.intent ? `What the message should do: ${request.intent}` : "Purpose: a friendly follow-up to stay in touch."}`;
 }
 
 export function briefPrompt(context: string, purpose: string) {
-  return `<context>\n${context}\n</context>\n\n${purpose ? `What the upcoming meeting is about: ${purpose}` : "No specific purpose given."}`;
+  return `${inTag("context", context)}\n\n${purpose ? `What the upcoming meeting is about: ${purpose}` : "No specific purpose given."}`;
 }

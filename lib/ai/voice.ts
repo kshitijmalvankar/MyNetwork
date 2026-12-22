@@ -4,6 +4,7 @@ import { z } from "zod";
 import { chatModel, costOf } from "@/lib/ai/client";
 import type { UsageEntry } from "@/lib/ai/metering";
 import { models } from "@/lib/ai/models";
+import { inLine } from "@/lib/ai/untrusted";
 import { followUpRules } from "@/lib/ai/note-analysis";
 
 export const MAX_VOICE_SECONDS = 300;
@@ -41,7 +42,7 @@ export type VoiceContext = { about: string; today: string; timeZone: string };
 const weekday = (isoDate: string) => new Date(`${isoDate}T12:00:00Z`).toLocaleDateString("en", { weekday: "long", timeZone: "UTC" });
 
 export function voiceInstructions({ about, today, timeZone }: VoiceContext) {
-  return `You process a voice note the user recorded about ${about}. Today is ${weekday(today)}, ${today} (${timeZone}).
+  return `You process a voice note the user recorded about ${inLine(about)}. Today is ${weekday(today)}, ${today} (${timeZone}).
 
 - transcript: write down what was said, in the language and script it was spoken (for example Hindi in Devanagari). Remove filler words and false starts, but don't paraphrase. Spell names as they are most likely written.
 - summary: one or two sentences in English about what the note says. Refer to the user as "you".

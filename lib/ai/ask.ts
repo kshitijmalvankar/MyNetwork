@@ -7,6 +7,7 @@ import { cachedSystem, chatModel } from "@/lib/ai/client";
 import { embedQuery, toPgVector } from "@/lib/ai/embed";
 import type { UsageEntry } from "@/lib/ai/metering";
 import { models } from "@/lib/ai/models";
+import { cleanResult } from "@/lib/ai/untrusted";
 import { normalizeCompanyName } from "@/lib/ai/validate";
 import { getContactDetail } from "@/lib/contacts/queries";
 import { canonicalIndustry } from "@/lib/industries";
@@ -154,10 +155,10 @@ export function createAskTools(ctx: AskContext) {
             for (const v of values.length ? values : [null]) counts.set(v ?? "(not recorded)", (counts.get(v ?? "(not recorded)") ?? 0) + 1);
           }
           const groups = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([value, count]) => ({ value, count }));
-          return { total: rows[0]?.total_count ?? 0, people: [], groups };
+          return cleanResult({ total: rows[0]?.total_count ?? 0, people: [], groups });
         }
         const rows = await findContacts(supabase, f, limit ?? 15);
-        return {
+        return cleanResult({
           total: rows[0]?.total_count ?? 0,
           people: rows.map((r) =>
             compact({
@@ -175,7 +176,7 @@ export function createAskTools(ctx: AskContext) {
               events: r.events,
             }),
           ),
-        };
+        });
       },
     }),
 
@@ -203,7 +204,7 @@ export function createAskTools(ctx: AskContext) {
           ? await supabase.from("contacts").select("id, full_name").in("id", contactIds)
           : { data: [] as { id: string; full_name: string }[] };
         const nameOf = new Map((people ?? []).map((p) => [p.id, p.full_name]));
-        return {
+        return cleanResult({
           passages: (data ?? []).map((m) =>
             compact({
               contactId: m.contact_id,
@@ -214,7 +215,7 @@ export function createAskTools(ctx: AskContext) {
               text: openField(dek, fromBytea(m.content_enc), chunkField(userId, m.id)).toString("utf8"),
             }),
           ),
-        };
+        });
       },
     }),
 
@@ -224,7 +225,7 @@ export function createAskTools(ctx: AskContext) {
       execute: async ({ id }) => {
         const c = await getContactDetail(userId, id, supabase);
         if (!c) return { error: "No person with that id" };
-        return compact({
+        return cleanResult(compact({
           id: c.id,
           name: c.fullName,
           nameNative: c.nameNative,
@@ -250,7 +251,7 @@ export function createAskTools(ctx: AskContext) {
             .slice(0, 10)
             .map((t) => (t.kind === "note" ? { on: t.at.slice(0, 10), text: t.body.slice(0, 1000) } : null)),
           followUps: c.reminders.filter((r) => !r.doneAt).map((r) => compact({ due: r.dueAt.slice(0, 10), note: r.note })),
-        });
+        }));
       },
     }),
 
@@ -267,7 +268,7 @@ export function createAskTools(ctx: AskContext) {
           .limit(50);
         if (error) throw new Error("Search failed");
         const dek = data?.some((r) => r.note_enc) ? await getUserDataKey(userId) : null;
-        const items = (data ?? []).map((r) => {
+        const items = cleanResult((data ?? []).map((r) => {
           const c = r.contacts as { id: string; full_name: string; title: string | null; companies: { name: string } | null } | null;
           return compact({
             contactId: c?.id,
@@ -280,7 +281,7 @@ export function createAskTools(ctx: AskContext) {
                 ? openField(dek, fromBytea(r.note_enc), { userId, table: "reminders", column: "note_enc", rowId: r.id }).toString("utf8")
                 : null,
           });
-        });
+        }));
         if (!dueBy) return { followUps: items.slice(0, 30) };
         return {
           followUps: items.filter((f) => String(f.due) <= dueBy),
@@ -306,9 +307,9 @@ export function createAskTools(ctx: AskContext) {
             (!from || (e.starts_on && e.starts_on >= from)) &&
             (!to || (e.starts_on && e.starts_on <= to)),
         );
-        return {
+        return cleanResult({
           events: events.slice(0, 30).map((e) => compact({ id: e.id, name: e.name, date: e.starts_on, location: e.location, people: e.people })),
-        };
+        });
       },
     }),
   };
