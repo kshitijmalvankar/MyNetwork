@@ -10,7 +10,8 @@ export function buildCsp(nonce: string, supabaseUrl: string, isDev: boolean): st
     "style-src": ["'self'", "'unsafe-inline'"],
     "img-src": ["'self'", "blob:", "data:"],
     "font-src": ["'self'"],
-    "connect-src": ["'self'", supabase.origin, `wss://${supabase.host}`, TURNSTILE, ...(isDev ? ["ws:"] : [])],
+    // Live updates use a socket: wss on a real project, ws on a local one without HTTPS.
+    "connect-src": ["'self'", supabase.origin, `${supabase.protocol === "http:" ? "ws" : "wss"}://${supabase.host}`, TURNSTILE, ...(isDev ? ["ws:"] : [])],
     "frame-src": [TURNSTILE],
     "worker-src": ["'self'", "blob:"],
     "media-src": ["'self'", "blob:"],
