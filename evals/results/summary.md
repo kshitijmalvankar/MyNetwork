@@ -189,3 +189,17 @@ Similar people are no longer found with embeddings. They're worked out in the ap
 - **Investors and advisers first match others who back the same topics,** because they share both the industry and the topic. People working on those topics come next, within their top 10.
 - **People already shown elsewhere are left out:** colleagues at the same company, people who worked together, and people the user said know each other.
 - **The background embeddings are gone.** That's one embedding call fewer each time a person changes, and the nightly similarity job is no longer needed.
+
+# Groups and connectors check (2026-12-22)
+
+The graph page opens on the groups in a network and the people who link them. Both are worked out in the app from companies, industries, events, places, topics and who knows whom, and the written overview is put together from them. It needs no AI call. The checks are part of `pnpm test` (`lib/groups.test.ts`, `lib/connectors.test.ts`, `lib/overview.test.ts`, `lib/group-layout.test.ts`) and run on the generated 500-person network, which knows each person's world and who its connectors are.
+
+| Topics confirmed | People grouped with their own world | True connectors found | Connectors listed |
+|---|---|---|---|
+| None yet | over 95% | 51 of 51 | 69 |
+| All | over 95% | 51 of 51 | 52 |
+
+## Findings
+- **Before topics are confirmed, about a quarter of the connectors listed aren't true ones** (18 of 69). With topics it falls to 1 of 52.
+- **Every group has its name on the map, on a phone too.** Names keep their size on screen, so the bubbles are placed around them for a desktop and for a phone.
+- **It's quick enough to work out on each visit:** about 10 to 16 ms for the groups and connectors, and 3 to 29 ms for placing the bubbles, for up to 524 people.
