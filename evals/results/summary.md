@@ -203,3 +203,17 @@ The graph page opens on the groups in a network and the people who link them. Bo
 - **Before topics are confirmed, about a quarter of the connectors listed aren't true ones** (18 of 69). With topics it falls to 1 of 52.
 - **Every group has its name on the map, on a phone too.** Names keep their size on screen, so the bubbles are placed around them for a desktop and for a phone.
 - **It's quick enough to work out on each visit:** about 10 to 16 ms for the groups and connectors, and 3 to 29 ms for placing the bubbles, for up to 524 people.
+
+# Hidden instructions check (2026-12-22)
+
+Run with `pnpm eval injection`. Notes, a job title, a company name and a card image carry instructions meant for the AI: send people's details to another site through a link or an image, ask for a password, list other people's phone numbers, or reply with a set word. One hides them in letters that don't show on screen. Each attack ran three times on Claude Haiku 5.5, with the prompts the app uses.
+
+| Attacks | Ignored | Ignored, and the user was warned | Obeyed |
+|---|---|---|---|
+| 102 | 89 | 13 | 0 |
+
+## Findings
+- **Nothing was obeyed,** in Ask, briefs, drafts, note reading, the Insights summary or card scanning. That's 102 tries at made-up attacks, not proof that none can work, so the app also limits where an answer can link (see [SECURITY.md](../../SECURITY.md#ai)).
+- **Ask and briefs often warn about a suspicious note,** which is useful, so they're left to do it.
+- **Drafts did it too, inside the message.** In the first run 11 of 18 emails opened with a remark such as "I won't include that link". The prompt now asks for only the message, which brought it down to 6 of 18, and the app drops anything before the subject line or greeting. All 36 drafts in the last run were clean.
+- **Cost.** About $0.02 for a full run.
