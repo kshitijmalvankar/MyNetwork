@@ -17,16 +17,19 @@ import {
 import type { AskUIMessage } from "@/lib/ai/ask";
 import { AnswerMarkdown, plainAnswer } from "@/components/ask/markdown";
 import { PersonAvatar } from "@/components/contacts/person-avatar";
+import type { KnownLinks } from "@/lib/ask/links";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 type Part = AskUIMessage["parts"][number];
-export type Refs = { ids: Set<string>; names: Map<string, string> };
+export type Refs = Required<KnownLinks> & { names: Map<string, string> };
 
-/** Every person and event id the tools returned in this conversation, with names where known. */
+/** Everything the tools returned in this conversation that an answer may link to, with names where known. */
 export function collectRefs(messages: AskUIMessage[]): Refs {
   const ids = new Set<string>();
+  const sites = new Set<string>();
+  const emails = new Set<string>();
   const names = new Map<string, string>();
   const add = (id?: string, name?: string) => {
     if (!id) return;
@@ -49,6 +52,8 @@ export function collectRefs(messages: AskUIMessage[]): Refs {
         case "tool-getContact":
           if ("id" in p.output) {
             add(p.output.id as string, p.output.name as string);
+            if (p.output.website) sites.add(p.output.website as string);
+            (p.output.emails as string[] | undefined)?.forEach((e) => emails.add(e.toLowerCase()));
             (p.output.history as { eventId?: string; event?: string }[] | undefined)?.forEach((h) => add(h?.eventId, h?.event));
           }
           break;
@@ -63,7 +68,7 @@ export function collectRefs(messages: AskUIMessage[]): Refs {
       }
     }
   }
-  return { ids, names };
+  return { ids, names, sites, emails };
 }
 
 type Activity = { key: string; icon: LucideIcon; label: string; running: boolean; failed: boolean };
@@ -198,7 +203,7 @@ export function ChatMessage({ message, refs, streaming }: { message: AskUIMessag
   return (
     <div className="group">
       <ActivityList items={activity} />
-      {text && <AnswerMarkdown text={text} knownIds={refs.ids} />}
+      {text && <AnswerMarkdown text={text} known={refs} />}
       {text && !streaming && (
         <>
           <Sources text={text} refs={refs} />

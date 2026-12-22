@@ -24,6 +24,7 @@ type Props = {
   contactId: string;
   firstName: string;
   emails: string[];
+  website: string | null;
   /** People and events the brief may link to. */
   knownIds: string[];
   quota: { used: number; quota: number };
@@ -77,10 +78,10 @@ function useSaveNote(contactId: string) {
 /** Reads errors from our plain-text error responses. */
 const errorText = (error: Error | undefined) => error?.message || "Something went wrong. Please try again.";
 
-function BriefPanel({ contactId, firstName, knownIds, onUsed }: Pick<Props, "contactId" | "firstName" | "knownIds"> & { onUsed: () => void }) {
+function BriefPanel({ contactId, firstName, emails, website, knownIds, onUsed }: Pick<Props, "contactId" | "firstName" | "emails" | "website" | "knownIds"> & { onUsed: () => void }) {
   const [purpose, setPurpose] = useState("");
   const [cachedAt, setCachedAt] = useState<string | null>(null);
-  const known = useMemo(() => new Set(knownIds), [knownIds]);
+  const known = useMemo(() => ({ ids: new Set(knownIds), emails: new Set(emails), sites: new Set(website ? [website] : []) }), [knownIds, emails, website]);
   const note = useSaveNote(contactId);
   const { completion, complete, isLoading, error } = useCompletion({
     api: `/api/contacts/${contactId}/brief`,
@@ -115,7 +116,7 @@ function BriefPanel({ contactId, firstName, knownIds, onUsed }: Pick<Props, "con
         <Writing />
       ) : (
         <div className="rounded-2xl bg-muted/60 p-4">
-          <AnswerMarkdown text={completion} knownIds={known} />
+          <AnswerMarkdown text={completion} known={known} />
         </div>
       )}
 

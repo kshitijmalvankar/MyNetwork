@@ -160,6 +160,7 @@ export default async function ContactPage({ params }: PageProps<"/contacts/[id]"
             contactId={contact.id}
             firstName={contact.fullName.split(/\s+/)[0]}
             emails={contact.emails}
+            website={contact.website}
             knownIds={knownIds}
             quota={quota}
             today={today}
