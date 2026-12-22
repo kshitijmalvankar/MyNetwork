@@ -116,7 +116,12 @@ Only the small wrapped keys change; encrypted contacts, notes and files are not 
 ## AI
 
 - All model calls go through OpenRouter with `provider.zdr = true` and `data_collection: "deny"` on every request. Turn on the account-level zero-data-retention setting as a second, independent guard.
-- Each feature sends only the context it needs (see the privacy policy). Card text, notes and retrieved snippets are passed as quoted data, not instructions.
+- Each feature sends only the context it needs (see the privacy policy).
+- **Hidden instructions (prompt injection).** Anyone can print text on a card that is really meant for the AI. No prompt can rule that out, so the app also limits what a fooled answer could do:
+  - Every prompt says that card text, notes and names are data, not instructions. The text is cleaned first: it can't close the tags around it, start a new line in the instructions, or carry characters nobody can see (`lib/ai/untrusted.ts`).
+  - Answers can link only to people, events, websites and email addresses the app itself looked up. A link's address comes from the saved value, never from what the AI wrote, so it can't carry details to another site. Any other address shows as text (`lib/ask/links.ts`).
+  - Answers never load images or HTML.
+  - The unit tests run made-up attacks (`evals/attacks.ts`) through these checks on every change, and `pnpm eval injection` tries them on the live models.
 - The test-only AI modes (`AI_MODE=record` and `mock`, which save and replay responses) are refused when running on Vercel.
 - The tools available to Ask are read-only. AI output never sends messages or changes data without the user accepting it.
 - **Spend limits:**

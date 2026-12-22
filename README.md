@@ -69,7 +69,7 @@ pnpm seed:network --large
 | `pnpm test:db` | Database security tests: each user sees only their own data. Changes are rolled back. Set `SUPABASE_DB_URL` to check another database. |
 | `pnpm test:e2e` | End-to-end tests in a real browser, with recorded AI responses (free) |
 | `pnpm test:e2e:record` | Same, with real AI models, saving their responses for replay; costs under a cent |
-| `pnpm eval [extract\|ask\|brief\|voice\|insights]` | Live AI quality checks on fictional data; costs a few cents. Results are in [evals/results/summary.md](evals/results/summary.md). |
+| `pnpm eval [extract\|ask\|brief\|voice\|insights\|injection]` | Live AI quality and safety checks on fictional data; costs a few cents. Results are in [evals/results/summary.md](evals/results/summary.md). |
 | `pnpm db:push`, `pnpm db:types` | Apply migrations; regenerate database types |
 | `pnpm seed:dev [--clean]` | Create or remove test accounts on `example.com` addresses |
 | `pnpm seed:network [--large]` | Load a fictional network into a test account |
