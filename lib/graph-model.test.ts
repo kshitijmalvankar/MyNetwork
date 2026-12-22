@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GraphData } from "@/lib/graph";
-import { buildGraph, matchingPeople, neighbours, similarTo } from "./graph-model";
+import { formerColleagues } from "./connections";
+import { buildGraph, linksBetween, matchingPeople, neighbours, similarTo, subgraph } from "./graph-model";
 
 const person = (id: string, extra: Partial<GraphData["people"][number]> = {}) => ({
   id,
@@ -116,5 +117,36 @@ describe("filters and neighbours", () => {
 
   it("leaves out people shown elsewhere", () => {
     expect(similarTo(data, "a", { exclude: ["c"] }).map((m) => m.person.id)).toEqual(["d"]);
+  });
+});
+
+describe("subgraph", () => {
+  const full = buildGraph(data, { companies: true, events: true, places: true, topics: true, ties: true, similar: true });
+
+  it("keeps some people, what they link to, and the links between them", () => {
+    const g = subgraph(full, new Set(["a", "b"]));
+    expect(g.nodes.map((n) => n.id).sort()).toEqual(["a", "acme", "b", "expo"]);
+    expect(g.nodes.find((n) => n.id === "acme")?.size).toBe(2);
+    // b knows d, who isn't included.
+    expect(g.links.some((l) => l.kind === "knows")).toBe(false);
+    const ids = new Set(g.nodes.map((n) => n.id));
+    expect(g.links.every((l) => ids.has(l.source) && ids.has(l.target))).toBe(true);
+  });
+
+  it("only keeps a place two of them share", () => {
+    const places = (people: string[]) => subgraph(full, new Set(people)).nodes.filter((n) => n.kind === "place");
+    expect(places(["c", "d"])).toEqual([expect.objectContaining({ label: "Berlin", size: 2 })]);
+    expect(places(["a", "c"])).toEqual([]);
+  });
+});
+
+describe("linksBetween", () => {
+  it("links someone to who they know, worked with and are like, each person once", () => {
+    const links = linksBetween(data, formerColleagues(data.people, data.companies), "d");
+    const others = links.map((l) => `${l.kind}:${l.source === "d" ? l.target : l.source}`);
+    expect(others).toContain("knows:b");
+    expect(others).toContain("worked:a");
+    expect(others).toContain("similar:c");
+    expect(others.filter((o) => o.startsWith("similar"))).not.toContain("similar:b");
   });
 });

@@ -72,14 +72,16 @@ export function writeOverview({ total, groups, connectors, nameOf }: { total: nu
   return overview;
 }
 
-export type BigPicture = { groups: Group[]; connectors: Connector[]; overview: Overview };
+/** `loose`: people who aren't in a group. */
+export type BigPicture = { groups: Group[]; loose: string[]; connectors: Connector[]; overview: Overview };
 
 /** Everything the graph page opens on. `today` is YYYY-MM-DD in the user's time zone. */
 export function bigPicture(data: GraphData, today: string): BigPicture {
   const { groups, groupOf } = findGroups(data, today);
   const connectors = findConnectors(data, groupOf);
   const names = new Map(data.people.map((p) => [p.id, p.name]));
-  return { groups, connectors, overview: writeOverview({ total: data.people.length, groups, connectors, nameOf: (id) => names.get(id) ?? "" }) };
+  const loose = data.people.filter((p) => !groupOf.has(p.id)).map((p) => p.id);
+  return { groups, loose, connectors, overview: writeOverview({ total: data.people.length, groups, connectors, nameOf: (id) => names.get(id) ?? "" }) };
 }
 
 export const plainText = (overview: Overview) => overview.map((parts) => parts.map((p) => (typeof p === "string" ? p : p.text)).join("")).join("\n");

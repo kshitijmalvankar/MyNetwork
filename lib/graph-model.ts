@@ -1,6 +1,6 @@
 // Turns the network into graph nodes and links. Pure and client-safe, so the
 // view can rebuild instantly when toggles or filters change.
-import { employerResolver } from "@/lib/connections";
+import { employerResolver, type WorkedTogether } from "@/lib/connections";
 import type { GraphData } from "@/lib/graph";
 import { sameWorld } from "@/lib/similarity";
 
@@ -11,7 +11,8 @@ export type LinkKind = "works" | "worked" | "met" | "lives" | "about" | "knows" 
 /** Links to a company, event, place or topic, as opposed to between two people. */
 export const HUB_LINKS = new Set<LinkKind>(["works", "worked", "met", "lives", "about"]);
 
-export type GraphNode = { id: string; kind: NodeKind; label: string; size: number; x?: number; y?: number };
+/** `fx` and `fy` pin a node in place. */
+export type GraphNode = { id: string; kind: NodeKind; label: string; size: number; x?: number; y?: number; fx?: number; fy?: number };
 export type GraphLink = { source: string; target: string; kind: LinkKind; score?: number };
 
 export type GraphOptions = { companies: boolean; events: boolean; places: boolean; topics: boolean; ties: boolean; similar: boolean };
@@ -105,6 +106,32 @@ export function buildGraph(data: GraphData, options: GraphOptions): { nodes: Gra
   }
 
   return { nodes, links };
+}
+
+/** Hubs that say little unless two or more people share them. */
+const NEEDS_TWO = new Set<NodeKind>(["place", "topic"]);
+
+/** The part of a graph around some of its people: them, what they link to, and the links between. */
+export function subgraph(graph: { nodes: GraphNode[]; links: GraphLink[] }, people: Set<string>): { nodes: GraphNode[]; links: GraphLink[] } {
+  const inside = graph.links.filter((l) => people.has(l.source) && (HUB_LINKS.has(l.kind) || people.has(l.target)));
+  const sizes = new Map<string, number>();
+  for (const l of inside) if (HUB_LINKS.has(l.kind)) sizes.set(l.target, (sizes.get(l.target) ?? 0) + 1);
+  const nodes = graph.nodes.flatMap((n) => {
+    if (n.kind === "person") return people.has(n.id) ? [n] : [];
+    const size = sizes.get(n.id) ?? 0;
+    return size >= (NEEDS_TWO.has(n.kind) ? 2 : 1) ? [{ ...n, size }] : [];
+  });
+  const kept = new Set(nodes.map((n) => n.id));
+  return { nodes, links: inside.filter((l) => kept.has(l.target)) };
+}
+
+/** Links from one person straight to others: who they know, worked with, and are most like. */
+export function linksBetween(data: GraphData, worked: WorkedTogether[], id: string): GraphLink[] {
+  const known = data.links.filter((l) => l.contactId === id || l.otherId === id).map((l): GraphLink => ({ source: l.contactId, target: l.otherId, kind: l.kind === "knows" ? "knows" : "introduced" }));
+  const together = worked.filter((w) => w.a === id || w.b === id).map((w): GraphLink => ({ source: w.a, target: w.b, kind: "worked" }));
+  const shown = [...known, ...together].flatMap((l) => [l.source, l.target]);
+  const similar = similarTo(data, id, { exclude: shown.filter((x) => x !== id) }).map((s): GraphLink => ({ source: id, target: s.person.id, kind: "similar", score: s.score }));
+  return [...known, ...together, ...similar];
 }
 
 const hasFilter = (f: GraphFilters) => Boolean(f.roleFamily || f.seniority || f.industry || f.country || f.query?.trim());
